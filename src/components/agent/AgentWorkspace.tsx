@@ -166,7 +166,7 @@ export function AgentWorkspace() {
 
     if (!queryText && !imgToSend && !contractToSend) return;
 
-    if (textOverride === undefined) setInputValue('');
+    if (textOverride === undefined || textOverride === inputValue) setInputValue('');
     setPendingRedactedImg(null);
     setPendingSampleOcr(undefined);
     setPendingContractText(undefined);
@@ -770,6 +770,14 @@ export function AgentWorkspace() {
                   <ImagePlus className="h-4 w-4" aria-hidden="true" />
                 </button>
               }
+              suffix={(_, info) => {
+                const { SendButton, LoadingButton } = info.components;
+                return isStreaming ? (
+                  <LoadingButton aria-label="智能体执行中" />
+                ) : (
+                  <SendButton type="primary" aria-label="发送消息" />
+                );
+              }}
             />
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
