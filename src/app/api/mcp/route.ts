@@ -120,8 +120,8 @@ export async function OPTIONS() {
 
 export async function GET() {
   return NextResponse.json({
-    name: 'deposit-shield-v5.0',
-    version: '5.0.0',
+    name: 'deposit-shield-v5.1',
+    version: '5.1.0',
     protocolVersion: '2024-11-05',
     protocol: 'MCP / JSON-RPC 2.0 (Alipay Abao & AHA Compatible)',
     capabilities: { tools: {}, resources: {}, prompts: {} },
@@ -151,8 +151,8 @@ export async function POST(req: NextRequest) {
           protocolVersion: '2024-11-05',
           capabilities: { tools: {}, resources: {}, prompts: {} },
           serverInfo: {
-            name: 'deposit-shield-v5.0',
-            version: '5.0.0',
+            name: 'deposit-shield-v5.1',
+            version: '5.1.0',
           },
         },
       });

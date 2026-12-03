@@ -5,7 +5,12 @@ import {
   runDepositCounterPipeline,
   runLandlordRoleplay,
 } from '@/lib/agentEngine';
-import { analyzeImageWithQwenVL, runQwenReActAgent } from '@/lib/dashscopeClient';
+import {
+  analyzeImageWithQwenVL,
+  enhanceAuditWithQwen,
+  enhanceCounterWithQwen,
+  enhanceRoleplayWithQwen,
+} from '@/lib/dashscopeClient';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { sanitizeUserText } from '@/lib/security';
 import { StreamEvent, ToolTraceStep } from '@/lib/types';
@@ -24,6 +29,22 @@ const OcrBoxSchema = z.object({
   }),
 });
 
+const RoleplayContextSchema = z.object({
+  city: z.string().max(30).optional(),
+  depositAmount: z.number().min(0).max(500000).optional(),
+  claimedDeduction: z.number().min(0).max(500000).optional(),
+  extractedItems: z.array(z.string().max(40)).max(12).optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'landlord']),
+        text: z.string().max(1000),
+      })
+    )
+    .max(12)
+    .optional(),
+});
+
 const ChatRequestSchema = z.object({
   mode: z.enum(['contract_audit', 'deposit_counter', 'roleplay']),
   stream: z.boolean().optional(),
@@ -33,11 +54,30 @@ const ChatRequestSchema = z.object({
   companyName: z.string().max(60).optional(),
   depositAmount: z.number().min(0).max(500000).optional(),
   claimedDeduction: z.number().min(0).max(500000).optional(),
+  reportedElectricityRate: z.number().min(0).max(20).optional(),
+  reportedWaterRate: z.number().min(0).max(50).optional(),
   imageUrl: z.string().max(1_500_000).optional(),
   ocrLines: z.array(OcrBoxSchema).max(200).optional(),
   roleplayRound: z.number().int().min(1).max(20).optional(),
+  roleplayContext: RoleplayContextSchema.optional(),
   resumeContext: z.string().max(1000).optional(),
 });
+
+function resolveClientRateLimitKey(req: NextRequest): string {
+  const xff = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  const realIp = req.headers.get('x-real-ip')?.trim();
+  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
+  const reqIp = (req as NextRequest & { ip?: string }).ip?.trim();
+  const ip = xff || realIp || cfIp || reqIp || 'direct';
+
+  const rawFp = (req.headers.get('x-device-fingerprint') || '').trim().slice(0, 64);
+  const safeFp = rawFp.replace(/[^a-zA-Z0-9._-]/g, '');
+  if (safeFp && safeFp !== 'alipay-webview-client') {
+    return `${ip}:${safeFp}`;
+  }
+  const ua = (req.headers.get('user-agent') || 'unknown').slice(0, 40);
+  return `${ip}:ua-${ua}`;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -51,27 +91,41 @@ export async function POST(req: NextRequest) {
     }
 
     const body = parsed.data;
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-    const fp = req.headers.get('x-device-fingerprint') || 'anon';
-    const allowed = checkRateLimit(`${ip}:${fp}`, 30, 15);
+    const rateKey = resolveClientRateLimitKey(req);
+    const allowed = checkRateLimit(rateKey, 30, 15);
 
     const { cleaned: cleanQuery } = sanitizeUserText(body.query || '');
     const { cleaned: cleanContract } = sanitizeUserText(body.contractText || '', 8000);
     const { cleaned: cleanResume } = sanitizeUserText(body.resumeContext || '', 1000);
 
     if (body.mode === 'roleplay') {
-      const reply = runLandlordRoleplay(cleanQuery, body.roleplayRound || 1);
-      return NextResponse.json({ ok: true, mode: 'roleplay', ...reply });
+      const round = body.roleplayRound || 1;
+      const baseReply = runLandlordRoleplay(cleanQuery, round, body.roleplayContext);
+      if (allowed && process.env.OPENAI_API_KEY) {
+        const aiReply = await enhanceRoleplayWithQwen({
+          userMessage: cleanQuery,
+          round,
+          baseResult: baseReply,
+          context: body.roleplayContext,
+        });
+        if (aiReply) {
+          return NextResponse.json({ ok: true, mode: 'roleplay', ...aiReply });
+        }
+      }
+      return NextResponse.json({ ok: true, mode: 'roleplay', ...baseReply });
     }
 
-    const executeRequest = async (
-      emit?: (ev: StreamEvent) => void
-    ) => {
+    const hasRealUploadedImage = Boolean(body.imageUrl?.startsWith('data:image'));
+    const hasQwenKey = Boolean(process.env.OPENAI_API_KEY);
+    const hasCloudOcr = Boolean(process.env.OCR_API_URL && process.env.OCR_API_APPCODE);
+
+    const executeRequest = async (emit?: (ev: StreamEvent) => void) => {
       let visionExtracted = '';
       let visionTrace: ToolTraceStep | null = null;
+      let visionUsed = false;
 
       // 若用户上传了自拍脱敏合同或房东聊天截图（data:image），且配置了百炼 Key，自动调用 Qwen-VL-Max 识图
-      if (allowed && body.imageUrl?.startsWith('data:image') && process.env.OPENAI_API_KEY) {
+      if (allowed && hasRealUploadedImage && hasQwenKey && body.imageUrl) {
         const t0 = Date.now();
         const step: ToolTraceStep = {
           tool: 'qwen_vl_vision',
@@ -85,14 +139,22 @@ export async function POST(req: NextRequest) {
         });
         if (visionRes) {
           visionExtracted = visionRes.extractedText;
+          visionUsed = true;
           visionTrace = {
             ...step,
             status: 'done',
             durationMs: Date.now() - t0,
             summary: `${visionRes.usedVisionModel} 提取 ${visionExtracted.length} 字关键内容`,
           };
-          emit?.({ type: 'step_done', step: visionTrace });
+        } else {
+          visionTrace = {
+            ...step,
+            status: 'done',
+            durationMs: Date.now() - t0,
+            summary: '视觉模型超时或暂不可用，已自动降级为文本条款解析',
+          };
         }
+        emit?.({ type: 'step_done', step: visionTrace });
       }
 
       if (body.mode === 'contract_audit') {
@@ -103,6 +165,8 @@ export async function POST(req: NextRequest) {
             contractText: mergedContract || cleanQuery,
             city: body.city,
             companyName: body.companyName,
+            reportedElectricityRate: body.reportedElectricityRate,
+            reportedWaterRate: body.reportedWaterRate,
             imageUrl: body.imageUrl,
             ocrLines: body.ocrLines,
           },
@@ -115,29 +179,45 @@ export async function POST(req: NextRequest) {
         );
 
         if (visionTrace) bundle.traces.unshift(visionTrace);
+        bundle.visionUsed = visionUsed || Boolean(body.ocrLines?.length);
+        if (hasRealUploadedImage && !visionUsed && !hasCloudOcr && !body.ocrLines?.length) {
+          bundle.visionNotice =
+            '当前服务器未配置云端视觉/OCR Key（离线规则模式），本次扫雷仅基于您输入的文字条款；如需自动识别自拍合同文字与精确红框坐标，请在 .env.local 配置 OPENAI_API_KEY 或 OCR_API_APPCODE。';
+        }
 
-        if (allowed && process.env.OPENAI_API_KEY) {
+        if (allowed && hasQwenKey) {
           const tAi = Date.now();
           const aiStep: ToolTraceStep = {
-            tool: 'qwen_react_agent',
-            label: '正在由千问百炼 ReAct Agent 综合研判并生成实战建议…',
+            tool: 'qwen_ai_enhance',
+            label: '正在由千问百炼模型基于核查结果生成定制排雷结论…',
             status: 'running',
           };
           emit?.({ type: 'step_start', step: aiStep });
-          const aiRes = await runQwenReActAgent(
-            `城市：${body.city || '未指定'}\n合同摘要与条款：${mergedContract.slice(0, 1200)}\n初筛摘要：${bundle.summary}`
-          );
+          const aiRes = await enhanceAuditWithQwen({
+            contractText: mergedContract || cleanQuery,
+            bundle,
+          });
+          const doneAi: ToolTraceStep = aiRes
+            ? {
+                ...aiStep,
+                status: 'done',
+                durationMs: Date.now() - tAi,
+                summary: `${aiRes.modelUsed} 已结合合同原文完成定制研判`,
+              }
+            : {
+                ...aiStep,
+                status: 'done',
+                durationMs: Date.now() - tAi,
+                summary: '大模型响应超时，已平滑保持确定性规则排雷结果',
+              };
           if (aiRes) {
-            bundle.summary = aiRes.text;
-            const doneAi: ToolTraceStep = {
-              ...aiStep,
-              status: 'done',
-              durationMs: Date.now() - tAi,
-              summary: `${aiRes.modelUsed} 完成研判（自主调用工具 ${aiRes.toolCallsCount} 次）`,
-            };
-            bundle.traces.push(doneAi);
-            emit?.({ type: 'step_done', step: doneAi });
+            bundle.summary = aiRes.summary;
+            if (aiRes.voiceSummary) bundle.voiceSummary = aiRes.voiceSummary;
+            bundle.runtimeMode = 'live_ai';
+            bundle.aiModelUsed = aiRes.modelUsed;
           }
+          bundle.traces.push(doneAi);
+          emit?.({ type: 'step_done', step: doneAi });
         }
         return bundle;
       }
@@ -146,10 +226,12 @@ export async function POST(req: NextRequest) {
       const fullContext = [cleanResume, cleanQuery, visionExtracted].filter(Boolean).join('\n');
       const bundle = await runDepositCounterPipeline(
         {
-          disputeContext: fullContext,
+          disputeContext: fullContext || '退租押金克扣争议，需要房东出示原始发票与第三方报价单',
           city: body.city,
           depositAmount: body.depositAmount,
           claimedDeduction: body.claimedDeduction,
+          reportedElectricityRate: body.reportedElectricityRate,
+          reportedWaterRate: body.reportedWaterRate,
         },
         emit
           ? {
@@ -160,29 +242,49 @@ export async function POST(req: NextRequest) {
       );
 
       if (visionTrace) bundle.traces.unshift(visionTrace);
+      bundle.visionUsed = visionUsed;
+      if (hasRealUploadedImage && !visionUsed) {
+        bundle.visionNotice =
+          '当前服务器未配置 Qwen-VL 视觉 Key（离线规则模式），暂无法直接读取聊天截图中的文字；建议在上方补充一句房东扣款理由与金额，或使用下方“关键数值 2 秒确认条”快速校准金额。';
+      }
 
-      if (allowed && process.env.OPENAI_API_KEY) {
+      if (allowed && hasQwenKey) {
         const tAi = Date.now();
         const aiStep: ToolTraceStep = {
-          tool: 'qwen_react_agent',
-          label: '正在由千问百炼 ReAct Agent 综合研判并定制反杀策略…',
+          tool: 'qwen_ai_enhance',
+          label: '正在由千问百炼模型定制本案三档反杀话术与研判…',
           status: 'running',
         };
         emit?.({ type: 'step_start', step: aiStep });
-        const aiRes = await runQwenReActAgent(
-          `所在城市：${body.city || '未指定'}\n退租押金克扣争议：${fullContext}\n已识别争议项：${bundle.extractedItems.join('、')}`
-        );
+        const aiRes = await enhanceCounterWithQwen({
+          disputeContext: fullContext,
+          bundle,
+        });
+        const doneAi: ToolTraceStep = aiRes
+          ? {
+              ...aiStep,
+              status: 'done',
+              durationMs: Date.now() - tAi,
+              summary: `${aiRes.modelUsed} 已按本案细节定制三档反制话术`,
+            }
+          : {
+              ...aiStep,
+              status: 'done',
+              durationMs: Date.now() - tAi,
+              summary: '大模型响应超时，已平滑保留本地动态反制话术',
+            };
         if (aiRes) {
-          bundle.summary = aiRes.text;
-          const doneAi: ToolTraceStep = {
-            ...aiStep,
-            status: 'done',
-            durationMs: Date.now() - tAi,
-            summary: `${aiRes.modelUsed} 完成研判（自主调用工具 ${aiRes.toolCallsCount} 次）`,
-          };
-          bundle.traces.push(doneAi);
-          emit?.({ type: 'step_done', step: doneAi });
+          bundle.summary = aiRes.summary;
+          if (aiRes.voiceSummary) bundle.voiceSummary = aiRes.voiceSummary;
+          bundle.tiers = bundle.tiers.map((t) => ({
+            ...t,
+            message: aiRes.tiers[t.level] || t.message,
+          }));
+          bundle.runtimeMode = 'live_ai';
+          bundle.aiModelUsed = aiRes.modelUsed;
         }
+        bundle.traces.push(doneAi);
+        emit?.({ type: 'step_done', step: doneAi });
       }
       return bundle;
     };

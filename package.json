@@ -1,8 +1,8 @@
 {
-  "name": "deposit-shield-v5.0",
-  "version": "5.0.0",
+  "name": "deposit-shield-v5.1",
+  "version": "5.1.0",
   "private": true,
-  "description": "押金盾 V5.0（10 轮毒舌红队重造版）· 租房防坑与退租反杀实战 Agent（支付宝智能体涌现奖）",
+  "description": "押金盾 V5.1 · 租房防坑与退租反杀实战 Agent（支付宝智能体涌现奖）",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -16,7 +16,7 @@
     "@modelcontextprotocol/sdk": "^1.0.4",
     "ai": "^4.1.0",
     "lucide-react": "^0.468.0",
-    "next": "14.2.21",
+    "next": "^14.2.35",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zod": "^3.24.1"

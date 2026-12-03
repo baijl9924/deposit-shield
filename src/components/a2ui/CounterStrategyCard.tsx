@@ -15,6 +15,8 @@ import {
   PackageCheck,
 } from 'lucide-react';
 import { CounterBundle, RoleplayResult } from '@/lib/types';
+import { copyToClipboard } from '@/lib/clipboard';
+import { getClientFingerprint } from '@/lib/clientIdentity';
 
 interface CounterStrategyCardProps {
   bundle: CounterBundle;
@@ -35,12 +37,10 @@ export function CounterStrategyCard({ bundle, onSaveSnapshot }: CounterStrategyC
   const currentTier = bundle.tiers.find((t) => t.level === activeTier) || bundle.tiers[0];
 
   const copyText = async (text: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (ok) {
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 1800);
-    } catch {
-      // ignore
     }
   };
 
@@ -48,14 +48,35 @@ export function CounterStrategyCard({ bundle, onSaveSnapshot }: CounterStrategyC
     const text = (customText ?? roleplayInput).trim();
     if (!text || roleplayLoading) return;
     const round = roleplayLog.filter((item) => item.role === 'user').length + 1;
+    const historyPayload = roleplayLog.slice(-6).map((item) => ({
+      role: item.role,
+      text: item.text,
+    }));
     setRoleplayLog((prev) => [...prev, { role: 'user', text }]);
     setRoleplayInput('');
     setRoleplayLoading(true);
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'roleplay', query: text, roleplayRound: round }),
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Device-Fingerprint': getClientFingerprint(),
+        },
+        body: JSON.stringify({
+          mode: 'roleplay',
+          query: text,
+          roleplayRound: round,
+          roleplayContext: {
+            city: bundle.extractedMeta?.city || bundle.suggestedSnapshot.city,
+            depositAmount:
+              bundle.extractedMeta?.depositAmount || bundle.suggestedSnapshot.deposit,
+            claimedDeduction:
+              bundle.extractedMeta?.claimedDeduction ||
+              bundle.suggestedSnapshot.claimed_deduction,
+            extractedItems: bundle.extractedItems,
+            history: historyPayload,
+          },
+        }),
       });
       const json = (await res.json()) as RoleplayResult & { ok?: boolean };
       setRoleplayLog((prev) => [
@@ -229,6 +250,11 @@ export function CounterStrategyCard({ bundle, onSaveSnapshot }: CounterStrategyC
                         <span className="rounded bg-slate-900 px-1.5 py-0.5 font-bold text-white">
                           得分 {entry.eval.score}/100
                         </span>
+                        {entry.eval.aiPowered && (
+                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-medium text-indigo-700">
+                            Qwen 实景陪练
+                          </span>
+                        )}
                         <span className={`rounded px-1.5 py-0.5 ${entry.eval.dimensions.burdenShift ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
                           {entry.eval.dimensions.burdenShift ? '✓' : '○'} 举证倒置
                         </span>

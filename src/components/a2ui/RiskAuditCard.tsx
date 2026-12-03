@@ -14,6 +14,7 @@ import {
   AlertOctagon,
 } from 'lucide-react';
 import { AuditBundle } from '@/lib/types';
+import { copyToClipboard } from '@/lib/clipboard';
 import { RiskHighlighter } from '../vision/RiskHighlighter';
 
 export function RiskAuditCard({ bundle }: { bundle: AuditBundle }) {
@@ -21,12 +22,10 @@ export function RiskAuditCard({ bundle }: { bundle: AuditBundle }) {
   const [alipayTip, setAlipayTip] = useState<string | null>(null);
 
   const copyText = async (text: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (ok) {
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 1800);
-    } catch {
-      // ignore
     }
   };
 

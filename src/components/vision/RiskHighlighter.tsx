@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Copy, Check, ExternalLink } from 'lucide-react';
 import { RedBoxAnnotation } from '@/lib/types';
+import { copyToClipboard } from '@/lib/clipboard';
 
 interface RiskHighlighterProps {
   imageUrl: string;
@@ -20,12 +21,10 @@ export function RiskHighlighter({ imageUrl, annotations }: RiskHighlighterProps)
   const activeItem = annotations.find((a) => a.id === activeId) || annotations[0];
 
   const handleCopy = async (text: string, id: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (ok) {
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 1800);
-    } catch {
-      // ignore
     }
   };
 

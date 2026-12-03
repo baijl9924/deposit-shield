@@ -134,7 +134,7 @@ export interface TimelineEntry {
 }
 
 export interface ResumeSnapshot {
-  v: '4.5' | '5.0';
+  v: '4.5' | '5.0' | '5.1';
   case_id: string;
   city: string;
   deposit: number;
@@ -154,6 +154,21 @@ export interface ToolTraceStep {
   durationMs?: number;
 }
 
+export interface AuditExtractedMeta {
+  city: string;
+  companyName: string;
+  reportedElectricityRate?: number;
+  reportedWaterRate?: number;
+}
+
+export interface CounterExtractedMeta {
+  city: string;
+  depositAmount: number;
+  claimedDeduction: number;
+  reportedElectricityRate?: number;
+  reportedWaterRate?: number;
+}
+
 export interface AuditBundle {
   mode: 'contract_audit';
   summary: string;
@@ -166,6 +181,11 @@ export interface AuditBundle {
   enterpriseRisk?: EnterpriseRiskResult;
   utilityTariff?: UtilityTariffResult;
   traces: ToolTraceStep[];
+  runtimeMode?: 'live_ai' | 'offline_rules';
+  aiModelUsed?: string;
+  visionUsed?: boolean;
+  visionNotice?: string;
+  extractedMeta?: AuditExtractedMeta;
 }
 
 export interface CounterBundle {
@@ -181,6 +201,19 @@ export interface CounterBundle {
   ticket: DisputeTicketResult;
   suggestedSnapshot: ResumeSnapshot;
   traces: ToolTraceStep[];
+  runtimeMode?: 'live_ai' | 'offline_rules';
+  aiModelUsed?: string;
+  visionUsed?: boolean;
+  visionNotice?: string;
+  extractedMeta?: CounterExtractedMeta;
+}
+
+export interface RoleplayContext {
+  city?: string;
+  depositAmount?: number;
+  claimedDeduction?: number;
+  extractedItems?: string[];
+  history?: Array<{ role: 'user' | 'landlord'; text: string }>;
 }
 
 export interface RoleplayResult {
@@ -195,6 +228,7 @@ export interface RoleplayResult {
   };
   coachTip: string;
   suggestedNextReply: string;
+  aiPowered?: boolean;
 }
 
 export type StreamEvent =

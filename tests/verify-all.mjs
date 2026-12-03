@@ -28,7 +28,7 @@ async function postJson(path, body) {
   return { status: res.status, json: await res.json() };
 }
 
-console.log(`\n开始执行押金盾 V5.0 全链路自动化验收（目标：${BASE}）...\n`);
+console.log(`\n开始执行押金盾 V5.1 全链路自动化验收（目标：${BASE}）...\n`);
 
 // Round 1: 真 NDJSON 流式推送验证
 await test('Round 1 · /api/chat 真 NDJSON 流式推送 step_start -> step_done -> result', async () => {
@@ -168,4 +168,99 @@ await test('Round 8 · 实战陪练按 4 维发力点动态打分与态度演进
   assert.ok(strong.json.score >= 80);
 });
 
-console.log(`\n全部自动化验收完成：${passed} / 9 项核心用例通过。\n`);
+// V5.1 新增防穿帮回归用例
+await test('V5.1 · 自定义电价 1.2 元/度与保洁 300 元动态抽取原文，绝不穿帮写死 1.5元/500元', async () => {
+  const { json } = await postJson('/api/chat', {
+    mode: 'contract_audit',
+    city: '成都',
+    contractText: '本房电费按 1.2 元/度计费。退租时须支付 300 元深度保洁费。',
+  });
+  assert.equal(json.ok, true);
+  const powerAnn = json.data.annotations.find((a) => a.id === 'risk-electricity-overcharge');
+  assert.ok(powerAnn, '应命中电费加价红旗');
+  assert.ok(powerAnn.originalSnippet.includes('1.2'), '应截取真实电价 1.2');
+  assert.ok(!powerAnn.originalSnippet.includes('1.5'), '严禁穿帮出现写死的 1.5');
+  assert.ok(!powerAnn.negotiationScript.includes('1.5'), '修改话术严禁穿帮写死 1.5');
+  assert.equal(powerAnn.statuteRef.url, 'https://flk.npc.gov.cn/');
+
+  const cleanAnn = json.data.annotations.find((a) => a.id === 'risk-forced-cleaning');
+  assert.ok(cleanAnn, '应命中深度保洁暗坑');
+  assert.ok(cleanAnn.plainVernacular.includes('300 元'), '应动态引用真实 300 元保洁费');
+  assert.ok(!cleanAnn.plainVernacular.includes('500'), '严禁穿帮写死 500 元');
+});
+
+await test('V5.1 · 12345/12315 双通道工单诉求编号严格递增为 1. / 2. / 3. 无重复 2.', async () => {
+  const { json } = await postJson('/api/chat', {
+    mode: 'deposit_counter',
+    city: '广州',
+    query: '电费 1.5 元/度，退租还扣我 1500 元押金',
+  });
+  const draft = json.data.ticket.ticketDraft;
+  const demandLine = draft.split('\n').find((l) => l.startsWith('【明确诉求】')) || '';
+  assert.ok(demandLine.includes('1. '), '应包含 1.');
+  assert.ok(demandLine.includes('2. '), '应包含 2.');
+  assert.ok(demandLine.includes('3. '), '应包含 3.');
+  assert.equal((demandLine.match(/2\. /g) || []).length, 1, '不应出现重复的 2.');
+});
+
+await test('V5.1 · 实战陪练绑定本案押金 5000 / 扣款 1600，绝不穿帮写死 2200/800', async () => {
+  const res = await postJson('/api/chat', {
+    mode: 'roleplay',
+    roleplayRound: 1,
+    query: '哥能不能少扣一点',
+    roleplayContext: {
+      city: '上海',
+      depositAmount: 5000,
+      claimedDeduction: 1600,
+      extractedItems: ['地板划痕'],
+    },
+  });
+  assert.equal(res.json.ok, true);
+  assert.ok(res.json.landlordReply.includes('1600'), '房东回复应引用本案 1600 扣款');
+  assert.ok(res.json.landlordReply.includes('5000'), '房东回复应引用本案 5000 押金');
+  assert.ok(res.json.landlordReply.includes('地板划痕'), '房东回复应引用本案争议项');
+  assert.ok(!res.json.landlordReply.includes('2200'), '严禁穿帮写死 2200');
+});
+
+await test('V5.1 · 关键数值 2 秒确认条覆盖重算生效（depositAmount / reportedElectricityRate）', async () => {
+  const counter = await postJson('/api/chat', {
+    mode: 'deposit_counter',
+    city: '南京',
+    query: '房东说门锁坏了要扣钱',
+    depositAmount: 4500,
+    claimedDeduction: 1200,
+  });
+  assert.equal(counter.json.data.extractedMeta.depositAmount, 4500);
+  assert.equal(counter.json.data.extractedMeta.claimedDeduction, 1200);
+  assert.ok(counter.json.data.tiers[0].message.includes('1200'));
+  assert.ok(counter.json.data.tiers[1].message.includes('4500'));
+
+  const audit = await postJson('/api/chat', {
+    mode: 'contract_audit',
+    city: '北京',
+    contractText: '普通租房合同条款',
+    reportedElectricityRate: 1.35,
+  });
+  assert.equal(audit.json.data.utilityTariff.reportedElectricityRate, 1.35);
+  assert.equal(audit.json.data.utilityTariff.isElectricityOvercharged, true);
+});
+
+await test('V5.1 · 无视觉 Key 上传真实图片返回诚实 visionNotice，MCP 版本统一 5.1.0', async () => {
+  const fakePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const { json } = await postJson('/api/chat', {
+    mode: 'deposit_counter',
+    city: '杭州',
+    query: '房东扣我 900 元保洁费',
+    imageUrl: fakePng,
+  });
+  assert.equal(json.ok, true);
+  assert.ok(
+    json.data.visionUsed || (typeof json.data.visionNotice === 'string' && json.data.visionNotice.length > 10),
+    '未启视觉识图时应诚实返回 visionNotice'
+  );
+
+  const init = await postJson('/api/mcp', { jsonrpc: '2.0', id: 99, method: 'initialize' });
+  assert.equal(init.json.result.serverInfo.version, '5.1.0');
+});
+
+console.log(`\n全部自动化验收完成：${passed} / 14 项核心用例通过。\n`);

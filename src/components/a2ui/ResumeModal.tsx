@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Copy, Check, RefreshCw, Clock, Trash2 } from 'lucide-react';
 import { ResumeSnapshot } from '@/lib/types';
+import { copyToClipboard } from '@/lib/clipboard';
 import {
   decodeResumeCode,
   deleteSnapshotLocal,
@@ -35,19 +36,17 @@ export function ResumeModal({ open, currentSnapshot, onClose, onRestore }: Resum
 
   const handleCopy = async () => {
     if (!encoded) return;
-    try {
-      await navigator.clipboard.writeText(encoded);
+    const ok = await copyToClipboard(encoded);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // ignore
     }
   };
 
   const handleRestore = () => {
     const decoded = decodeResumeCode(inputCode);
     if (!decoded) {
-      setError('恢复码校验失败，请确认完整复制了以 DS50- 或 DS45- 开头的恢复码。');
+      setError('恢复码校验失败，请确认完整复制了以 DS51- / DS50- / DS45- 开头的恢复码。');
       return;
     }
     setError('');
@@ -158,7 +157,7 @@ export function ResumeModal({ open, currentSnapshot, onClose, onRestore }: Resum
             value={inputCode}
             onChange={(e) => setInputCode(e.target.value)}
             rows={2}
-            placeholder="粘贴以 DS50- 或 DS45- 开头的恢复码..."
+            placeholder="粘贴以 DS51- / DS50- / DS45- 开头的恢复码..."
             className="mt-1.5 w-full rounded-xl border border-slate-200 p-2.5 font-mono text-xs outline-none focus:border-alipay-500"
           />
           {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}

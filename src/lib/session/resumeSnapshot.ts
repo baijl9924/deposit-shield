@@ -1,6 +1,7 @@
 import { ResumeSnapshot } from '../types';
 
 const STORAGE_KEY = 'deposit_shield_v50_snapshots';
+const PREFIX_V51 = 'DS51-';
 const PREFIX_V5 = 'DS50-';
 const PREFIX_V4 = 'DS45-';
 
@@ -17,7 +18,7 @@ function shortChecksum(str: string): string {
 }
 
 export function encodeResumeCode(snapshot: ResumeSnapshot): string {
-  const json = JSON.stringify({ ...snapshot, v: '5.0' });
+  const json = JSON.stringify({ ...snapshot, v: '5.1' });
   let base64: string;
   if (typeof window !== 'undefined') {
     const bytes = new TextEncoder().encode(json);
@@ -31,7 +32,7 @@ export function encodeResumeCode(snapshot: ResumeSnapshot): string {
   }
   const urlSafe = base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const sig = shortChecksum(urlSafe);
-  return `${PREFIX_V5}${urlSafe}.${sig}`;
+  return `${PREFIX_V51}${urlSafe}.${sig}`;
 }
 
 export function decodeResumeCode(code: string): ResumeSnapshot | null {
@@ -39,8 +40,9 @@ export function decodeResumeCode(code: string): ResumeSnapshot | null {
     const trimmed = code.trim();
     let payload = '';
 
-    if (trimmed.startsWith(PREFIX_V5)) {
-      const body = trimmed.slice(PREFIX_V5.length);
+    if (trimmed.startsWith(PREFIX_V51) || trimmed.startsWith(PREFIX_V5)) {
+      const prefixLen = trimmed.startsWith(PREFIX_V51) ? PREFIX_V51.length : PREFIX_V5.length;
+      const body = trimmed.slice(prefixLen);
       const dotIdx = body.lastIndexOf('.');
       if (dotIdx <= 0) return null;
       payload = body.slice(0, dotIdx);
@@ -64,7 +66,9 @@ export function decodeResumeCode(code: string): ResumeSnapshot | null {
       json = Buffer.from(raw + pad, 'base64').toString('utf-8');
     }
     const parsed = JSON.parse(json) as ResumeSnapshot;
-    if ((parsed.v !== '4.5' && parsed.v !== '5.0') || !parsed.case_id) return null;
+    if ((parsed.v !== '4.5' && parsed.v !== '5.0' && parsed.v !== '5.1') || !parsed.case_id) {
+      return null;
+    }
     return parsed;
   } catch {
     return null;

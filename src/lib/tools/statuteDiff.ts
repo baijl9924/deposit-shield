@@ -1,4 +1,14 @@
-import { MissingClauseItem, OcrLineBox, RedBoxAnnotation, StatuteItem } from '../types';
+import {
+  MissingClauseItem,
+  OcrLineBox,
+  RedBoxAnnotation,
+  StatuteItem,
+  UtilityTariffResult,
+} from '../types';
+
+const DECREE_812_URL = 'https://www.mee.gov.cn/zcwj/gwywj/202507/t20250722_1123995.shtml';
+const CIVIL_CODE_URL = 'https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm';
+const ELECTRICITY_LAW_URL = 'https://flk.npc.gov.cn/';
 
 /**
  * 国家公开法规检索库（均附官方原文溯源 URL）
@@ -70,7 +80,7 @@ const STATUTE_DB: StatuteItem[] = [
     article: '第四十四条',
     summary: '禁止任何单位和个人在电费中加收其他费用。',
     fullText: '禁止任何单位和个人在电费中加收其他费用；但是，法律、行政法规另有规定的，按照规定执行。',
-    sourceUrl: 'https://www.gov.cn/',
+    sourceUrl: ELECTRICITY_LAW_URL,
     tags: ['电费', '水电', '加价', '1.5元', '1.2元'],
   },
 ];
@@ -99,6 +109,22 @@ export function retrieveHousingStatute(queryIntent: string): StatuteItem[] {
   return scored.slice(0, 4).map((s) => s.item);
 }
 
+function extractMatchedSnippet(text: string, pattern: RegExp, fallback: string): string {
+  const lines = text
+    .split(/[\n\r。；;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const hitLine = lines.find((line) => pattern.test(line));
+  if (hitLine) return hitLine.slice(0, 120);
+  const m = text.match(pattern);
+  if (m && typeof m.index === 'number') {
+    const start = Math.max(0, m.index - 12);
+    const end = Math.min(text.length, m.index + m[0].length + 24);
+    return text.slice(start, end).replace(/\s+/g, ' ').trim();
+  }
+  return fallback;
+}
+
 /**
  * 住建部《房屋租赁合同示范文本》语义 Diff + 红旗/缺失条款双检引擎
  * 当传入 OCR 行级坐标（ocrLines）时，按行号精确绑定红框坐标，杜绝 VLM 坐标漂移。
@@ -106,6 +132,9 @@ export function retrieveHousingStatute(queryIntent: string): StatuteItem[] {
 export function diffContractWithModel(params: {
   contractText: string;
   ocrLines?: OcrLineBox[];
+  reportedElectricityRate?: number;
+  reportedWaterRate?: number;
+  utilityTariff?: UtilityTariffResult;
 }): {
   annotations: RedBoxAnnotation[];
   missingClauses: MissingClauseItem[];
@@ -122,105 +151,162 @@ export function diffContractWithModel(params: {
   };
 
   // 1. 提前退租没收全部押金 / 高额违约金
-  if (/(提前退租|提前解约|单方解除).{0,25}(押金不退|没收押金|不予退还|200%|两个月)/.test(text)) {
+  const earlyTermRegex = /(提前退租|提前解约|单方解除).{0,25}(押金不退|没收押金|不予退还|200%|两个月|违约金)/;
+  if (earlyTermRegex.test(text)) {
     const loc = findBox(['提前退租', '押金不退', '不予退还', '违约金']);
+    const snippet = extractMatchedSnippet(
+      text,
+      earlyTermRegex,
+      '合同约定了提前退租没收全部押金或高额违约金条款。'
+    );
+    const hasDoublePenalty = /(200%|两个月|另付.*违约金|双倍)/.test(snippet);
     annotations.push({
       id: 'risk-early-termination',
       ...loc,
       severity: 'high',
       clauseTitle: '霸王条款：提前退租没收全部押金',
-      originalSnippet: '乙方若提前退租，无论原因，已交押金一律不予退还，且须另付 200% 违约金。',
-      plainVernacular:
-        '这句话的意思是：只要你提前搬走一天，哪怕你帮他找到了新租客，两个月押金全归他，还要倒贴违约金。',
+      originalSnippet: snippet,
+      plainVernacular: hasDoublePenalty
+        ? '这句话的意思是：只要你提前搬走，哪怕你帮他找到了新租客，押金也会被全额没收，还要额外倒贴高额违约金。'
+        : '这句话的意思是：只要你提前搬走，不管是否提前通知或帮忙转租，押金都可能被房东全额没收。',
       standardDiff: {
         modelContractClause:
           '住建部示范文本：承租人提前解除合同的，可提前 30 日书面通知，或经协商转租，违约金一般不超过 1 个月租金，且不可与没收押金重复惩罚。',
-        deviationSummary: '房东删掉了“协商转租”和“提前通知期”，并叠加了双重惩罚性扣款。',
+        deviationSummary: '房东删掉了“协商转租”和“提前通知期”，把押金直接变成惩罚性没收项。',
       },
       negotiationScript:
-        '哥，合同里“提前退租没收全部押金再罚违约金”太重了，按住建示范合同，如果确实有工作变动，我提前30天通知并配合转租（转租成功不扣押金），您看我们把这条改温和点？',
+        '哥，合同里提前退租直接没收押金太重了，按住建示范合同，如果确实有工作变动，我提前30天通知并配合转租（转租成功不扣押金），您看我们把这条改温和点？',
       statuteRef: {
         title: '《住房租赁条例》（国务院令第812号）',
         article: '第十条',
-        url: 'https://www.mee.gov.cn/zcwj/gwywj/202507/t20250722_1123995.shtml',
+        url: DECREE_812_URL,
       },
     });
   }
 
-  // 2. 电费违规加价
-  if (/(电费|用电).{0,15}(1\.\d|1元|2元|0\.9|1\.5)/.test(text)) {
-    const loc = findBox(['电费', '1.5', '1.2', '度']);
+  // 2. 水电费违规加价（完全按合同实际单价或用户确认单价动态生成，绝不写死 1.5元/8元）
+  const powerRegex = /(电费|用电)[^\d\n]{0,12}(\d+(?:\.\d+)?)\s*元\/?度/;
+  const waterRegex = /(水费|用水)[^\d\n]{0,12}(\d+(?:\.\d+)?)\s*元\/?吨/;
+  const powerMatch = text.match(powerRegex);
+  const waterMatch = text.match(waterRegex);
+  const actualPower =
+    params.reportedElectricityRate ?? (powerMatch ? parseFloat(powerMatch[2]) : undefined);
+  const actualWater =
+    params.reportedWaterRate ?? (waterMatch ? parseFloat(waterMatch[2]) : undefined);
+
+  const isPowerHigh =
+    Boolean(params.utilityTariff?.isElectricityOvercharged) ||
+    (typeof actualPower === 'number' && actualPower > 0.7);
+  const isWaterHigh =
+    Boolean(params.utilityTariff?.isWaterOvercharged) ||
+    (typeof actualWater === 'number' && actualWater > 5.0);
+
+  if (isPowerHigh || isWaterHigh) {
+    const loc = findBox(['电费', '水费', actualPower ? String(actualPower) : '度', '吨']);
+    const matchedUtilitySnippet = extractMatchedSnippet(
+      text,
+      isPowerHigh ? powerRegex : waterRegex,
+      [
+        typeof actualPower === 'number' ? `电费按 ${actualPower} 元/度结算` : '',
+        typeof actualWater === 'number' ? `水费按 ${actualWater} 元/吨结算` : '',
+      ]
+        .filter(Boolean)
+        .join('，')
+    );
+
+    const rateDesc = [
+      typeof actualPower === 'number' && isPowerHigh ? `电费 ${actualPower} 元/度` : '',
+      typeof actualWater === 'number' && isWaterHigh ? `水费 ${actualWater} 元/吨` : '',
+    ]
+      .filter(Boolean)
+      .join('、');
+
+    const officialDesc = params.utilityTariff
+      ? `${params.utilityTariff.city}官方标准为${params.utilityTariff.officialRangeLabel}，按一年估算约多花 ¥${params.utilityTariff.estimatedYearlyOvercharge}`
+      : '居民民电通常约 0.5~0.6 元/度、民水约 3~4.5 元/吨，长期住下来一年会白白多花上千元';
+
     annotations.push({
       id: 'risk-electricity-overcharge',
       ...loc,
       severity: 'high',
-      clauseTitle: '违规加价：电费远超居民标准',
-      originalSnippet: '租赁期内电费统一按 1.5 元/度结算，水费按 8 元/吨结算。',
-      plainVernacular:
-        '这句话的意思是：居民电价才 5 毛多，他每度电白赚你近 1 块钱，一年多坑你两千多块。',
+      clauseTitle: isPowerHigh && isWaterHigh ? '违规加价：水电双价远超居民标准' : isPowerHigh ? '违规加价：电费远超居民标准' : '违规加价：水费高于居民标准',
+      originalSnippet: matchedUtilitySnippet,
+      plainVernacular: `合同里把${rateDesc}定得明显高于政府指导价（${officialDesc}），属于典型的转供电/转供水加价吃差价。`,
       standardDiff: {
         modelContractClause:
           '住建部示范文本：水、电、燃气费按政府定价及实际表数结算，转供电方不得在电费中加收任何差价。',
-        deviationSummary: '将政府定价的公共事业费偷换为固定高价，涉嫌违反《电力法》第 44 条。',
+        deviationSummary: `将政府定价的公共事业费偷换为固定高价（${rateDesc}），涉嫌违反《电力法》第 44 条。`,
       },
-      negotiationScript:
-        '电费我看写的1.5元/度，咱们这是民用住宅吧？现在国家规定转供电不能加价，咱们按供电局实际账单平摊（或者按官方民电价算），这样后面也不容易扯皮。',
+      negotiationScript: `我看合同里写的是${rateDesc}，咱们这是民用住宅吧？现在国家规定转供电水电不能加价，咱们按供电局/水务实际官方账单平摊结算，这样后面也不容易扯皮。`,
       statuteRef: {
         title: '《中华人民共和国电力法》',
         article: '第四十四条',
-        url: 'https://www.gov.cn/',
+        url: ELECTRICITY_LAW_URL,
       },
     });
   }
 
   // 3. 维修义务转嫁（房东免责条款）
-  if (/(家电|设施|维修|损坏).{0,25}(均由乙方承担|乙方自理|甲方概不负责|全部由承租人)/.test(text)) {
-    const loc = findBox(['家电', '维修', '乙方自理', '概不负责']);
+  const repairShiftRegex = /(家电|设施|维修|损坏).{0,25}(均由乙方承担|乙方自理|乙方自行承担|甲方概不负责|全部由承租人)/;
+  if (repairShiftRegex.test(text)) {
+    const loc = findBox(['家电', '维修', '乙方自理', '乙方自行承担', '概不负责']);
+    const snippet = extractMatchedSnippet(
+      text,
+      repairShiftRegex,
+      '合同约定了房屋家电及设施维修全部由承租人自行承担。'
+    );
     annotations.push({
       id: 'risk-repair-shift',
       ...loc,
       severity: 'high',
       clauseTitle: '免责陷阱：把房东维修义务全甩给租客',
-      originalSnippet: '房屋内所有家电、管道及家具在租期内发生任何故障，均由乙方自行承担维修及更换费用，甲方概不负责。',
+      originalSnippet: snippet,
       plainVernacular:
-        '这句话的意思是：哪怕他留给你一台用了 10 年的老空调，明天自然坏了，你也得自掏腰包帮他换台新的。',
+        '这句话的意思是：哪怕屋里是一台用了很多年的老家电，住进去自然老化坏了，你也得自掏腰包帮他修甚至换新的。',
       standardDiff: {
         modelContractClause:
           '住建部示范文本 + 《民法典》第712条：主体结构及配备家电的自然老化、非人为损坏，由出租人负责维修并承担费用。',
         deviationSummary: '房东偷偷删掉了“出租人维修义务”，把自然老化风险 100% 转移给租客。',
       },
       negotiationScript:
-        '维修条款里写“所有故障都由租客自理”不太合理哈，老家电自然老化坏了肯定得房东修，人为弄坏的我负责，咱们在合同里注明“非人为及自然老化由甲方维修”就行。',
+        '维修条款里写所有故障都由租客自理不太合理哈，老家电自然老化坏了肯定得房东修，人为弄坏的我负责，咱们在合同里注明“非人为及自然老化由甲方维修”就行。',
       statuteRef: {
         title: '《中华人民共和国民法典》',
         article: '第七百一十二条',
-        url: 'https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm',
+        url: CIVIL_CODE_URL,
       },
     });
   }
 
-  // 4. 退租苛刻清洁 / 强制恢复原状
-  if (/(恢复原状|深度保洁|空气治理|折旧费|磨损费).{0,20}(扣|承担|支付|500|800|押金)/.test(text)) {
+  // 4. 退租苛刻清洁 / 强制恢复原状（同时覆盖“深度保洁...扣款”与“支付300元深度保洁费”两种语序）
+  const cleanRegex =
+    /(?:(?:恢复原状|深度保洁|空气治理|折旧费|磨损费).{0,25}(?:扣|承担|支付|\d{2,4}\s*元|押金)|(?:扣|承担|支付|收取|交纳).{0,15}(?:\d{2,4}\s*元)?\s*(?:深度保洁|保洁费|空气治理|折旧费|磨损费|墙面复原费|恢复原状))/;
+  if (cleanRegex.test(text)) {
     const loc = findBox(['恢复原状', '深度保洁', '折旧费', '磨损']);
+    const snippet = extractMatchedSnippet(
+      text,
+      cleanRegex,
+      '合同约定了退租强制保洁费、折旧费或恢复原状扣款条款。'
+    );
+    const feeMatch = snippet.match(/(\d{2,4})\s*元/);
+    const feeLabel = feeMatch ? `${feeMatch[1]} 元` : '一笔固定';
     annotations.push({
       id: 'risk-forced-cleaning',
       ...loc,
       severity: 'medium',
       clauseTitle: '退租暗坑：借“深度保洁/恢复原状”预埋扣款口子',
-      originalSnippet: '退租时乙方须支付 500 元深度保洁及墙面复原费，否则从押金直接扣除。',
-      plainVernacular:
-        '这句话的意思是：不管你打扫得多干净，退租那天他都要稳稳扣你至少 500 块，还可能顺带找茬扣墙面翻新费。',
+      originalSnippet: snippet,
+      plainVernacular: `这句话的意思是：不管你退租时打扫得多干净，房东都能借这条稳稳扣掉你${feeLabel}费用，还可能顺带找茬扣墙面翻新费。`,
       standardDiff: {
         modelContractClause:
           '住建部示范文本 + 《民法典》第710条：承租人正常居住产生的墙面自然氧化、地板轻微划痕等自然损耗免于赔偿，清扫干净即可交房。',
         deviationSummary: '用模糊的“恢复原状/深度保洁”架空了法定正常损耗免赔权。',
       },
-      negotiationScript:
-        '退租我肯定会打扫干净再交房，但强制收500块保洁和墙面复原费就不太合适了，正常居住的自然损耗按民法典是免赔的，这条咱们划掉或者改成“交房时自行打扫干净即可”。',
+      negotiationScript: `退租我肯定会打扫干净再交房，但合同里强制收${feeLabel}保洁或复原费不太合理，正常居住的自然损耗按民法典是免赔的，这条咱们改成“交房时自行打扫干净即可”。`,
       statuteRef: {
         title: '《中华人民共和国民法典》',
         article: '第七百一十条',
-        url: 'https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm',
+        url: CIVIL_CODE_URL,
       },
     });
   }
@@ -244,7 +330,7 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: '《住房租赁条例》（国务院令第812号）',
         article: '第十条',
-        url: 'https://www.mee.gov.cn/zcwj/gwywj/202507/t20250722_1123995.shtml',
+        url: DECREE_812_URL,
       },
     });
   }

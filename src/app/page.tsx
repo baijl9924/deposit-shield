@@ -13,6 +13,9 @@ import {
   Scale,
   Volume2,
   VolumeX,
+  SlidersHorizontal,
+  Info,
+  X,
 } from 'lucide-react';
 import { AuditBundle, CounterBundle, ResumeSnapshot, StreamEvent, ToolTraceStep } from '@/lib/types';
 import {
@@ -22,6 +25,7 @@ import {
 } from '@/lib/samples';
 import { SUPPORTED_CITIES } from '@/lib/tools/utilityTariff';
 import { loadSnapshotLocal, saveSnapshotLocal } from '@/lib/session/resumeSnapshot';
+import { getClientFingerprint } from '@/lib/clientIdentity';
 import { AutoRedactor } from '@/components/vision/AutoRedactor';
 import { RiskAuditCard } from '@/components/a2ui/RiskAuditCard';
 import { CounterStrategyCard } from '@/components/a2ui/CounterStrategyCard';
@@ -37,12 +41,18 @@ export default function HomePage() {
   const [disputeInput, setDisputeInput] = useState('');
   const [chatPreviewUrl, setChatPreviewUrl] = useState<string | null>(null);
   const [counterResult, setCounterResult] = useState<CounterBundle | null>(null);
+  const [confirmDeposit, setConfirmDeposit] = useState('');
+  const [confirmDeduction, setConfirmDeduction] = useState('');
 
   // 签约排雷状态
   const [contractText, setContractText] = useState('');
   const [pendingContractImg, setPendingContractImg] = useState<string | null>(null);
+  const [lastAuditImg, setLastAuditImg] = useState<string | undefined>(undefined);
   const [usingSampleContract, setUsingSampleContract] = useState(false);
   const [auditResult, setAuditResult] = useState<AuditBundle | null>(null);
+  const [confirmCompany, setConfirmCompany] = useState('');
+  const [confirmPowerRate, setConfirmPowerRate] = useState('');
+  const [confirmWaterRate, setConfirmWaterRate] = useState('');
 
   // 真流式执行状态 & 工具微状态条
   const [loading, setLoading] = useState(false);
@@ -87,7 +97,7 @@ export default function HomePage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Device-Fingerprint': 'alipay-webview-client',
+          'X-Device-Fingerprint': getClientFingerprint(),
         },
         body: JSON.stringify({ ...payload, stream: true }),
       });
@@ -135,9 +145,28 @@ export default function HomePage() {
       setLiveSteps(bundle.traces);
       setSnapshot(bundle.suggestedSnapshot);
       saveSnapshotLocal(bundle.suggestedSnapshot);
+      setConfirmDeposit(
+        String(bundle.extractedMeta?.depositAmount ?? bundle.suggestedSnapshot.deposit)
+      );
+      setConfirmDeduction(
+        String(
+          bundle.extractedMeta?.claimedDeduction ?? bundle.suggestedSnapshot.claimed_deduction
+        )
+      );
     } else {
       setAuditResult(bundle);
       setLiveSteps(bundle.traces);
+      setConfirmCompany(bundle.extractedMeta?.companyName || '');
+      setConfirmPowerRate(
+        typeof bundle.extractedMeta?.reportedElectricityRate === 'number'
+          ? String(bundle.extractedMeta.reportedElectricityRate)
+          : ''
+      );
+      setConfirmWaterRate(
+        typeof bundle.extractedMeta?.reportedWaterRate === 'number'
+          ? String(bundle.extractedMeta.reportedWaterRate)
+          : ''
+      );
     }
   };
 
@@ -151,12 +180,8 @@ export default function HomePage() {
     reader.onload = () => {
       const dataUrl = String(reader.result || '');
       if (target === 'chat') {
+        // 严禁硬塞虚构文案：仅加载真实截图预览，让视觉模型或用户补充真实经过
         setChatPreviewUrl(dataUrl);
-        if (!disputeInput.trim()) {
-          setDisputeInput(
-            '已上传房东微信聊天截图：房东以墙面发黄、空调滤网脏为由要求扣 2200 元押金，且拒绝出示原始发票与第三方维修报价单。'
-          );
-        }
       } else {
         setUsingSampleContract(false);
         setPendingContractImg(dataUrl);
@@ -164,36 +189,81 @@ export default function HomePage() {
       }
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
-  const runCounterAgent = async (overrideText?: string) => {
-    const text = (overrideText ?? disputeInput).trim();
-    if (!text || loading) return;
+  const runCounterAgent = async (opts?: {
+    overrideText?: string;
+    depositAmount?: number;
+    claimedDeduction?: number;
+    overrideCity?: string;
+  }) => {
+    const text = (opts?.overrideText ?? disputeInput).trim();
+    const hasUploadedImage = Boolean(chatPreviewUrl?.startsWith('data:image'));
+    if ((!text && !hasUploadedImage) || loading) return;
     setCounterResult(null);
     await consumeNdjsonStream({
       mode: 'deposit_counter',
-      query: text,
-      city,
-      imageUrl: chatPreviewUrl?.startsWith('data:image') ? chatPreviewUrl : undefined,
+      query: text || '请结合我上传的房东聊天截图分析退租押金克扣争议并生成反制方案',
+      city: opts?.overrideCity ?? city,
+      depositAmount: opts?.depositAmount,
+      claimedDeduction: opts?.claimedDeduction,
+      imageUrl: hasUploadedImage ? chatPreviewUrl : undefined,
       resumeContext: snapshot
         ? `此前案件 ${snapshot.case_id}（${snapshot.city}，押金 ${snapshot.deposit} 元，上次策略：${snapshot.last_strategy}）`
         : undefined,
     });
   };
 
-  const runAuditAgent = async (redactedImgUrl?: string) => {
+  const runAuditAgent = async (opts?: {
+    redactedImgUrl?: string;
+    companyName?: string;
+    reportedElectricityRate?: number;
+    reportedWaterRate?: number;
+    overrideCity?: string;
+  }) => {
     setPendingContractImg(null);
     setAuditResult(null);
+    const effectiveImg = opts?.redactedImgUrl ?? lastAuditImg;
+    if (opts?.redactedImgUrl) {
+      setLastAuditImg(opts.redactedImgUrl);
+    }
     const textPayload =
-      contractText.trim() || (usingSampleContract ? SAMPLE_CONTRACT_TEXT : '请审查这份租房合同');
+      contractText.trim() || (usingSampleContract ? SAMPLE_CONTRACT_TEXT : '');
 
+    const activeCity = opts?.overrideCity ?? city;
     await consumeNdjsonStream({
       mode: 'contract_audit',
-      query: `帮我审查这份${city}租房合同`,
-      contractText: textPayload,
-      city,
-      imageUrl: redactedImgUrl,
+      query: `帮我审查这份${activeCity}租房合同`,
+      contractText: textPayload || '请审查这份租房合同',
+      city: activeCity,
+      companyName: opts?.companyName,
+      reportedElectricityRate: opts?.reportedElectricityRate,
+      reportedWaterRate: opts?.reportedWaterRate,
+      imageUrl: effectiveImg,
       ocrLines: usingSampleContract ? SAMPLE_CONTRACT_OCR_LINES : undefined,
+    });
+  };
+
+  const handleRecalcCounter = () => {
+    const dep = Number(confirmDeposit);
+    const ded = Number(confirmDeduction);
+    void runCounterAgent({
+      depositAmount: Number.isFinite(dep) && dep > 0 ? dep : undefined,
+      claimedDeduction: Number.isFinite(ded) && ded > 0 ? ded : undefined,
+      overrideCity: city,
+    });
+  };
+
+  const handleRecalcAudit = () => {
+    const p = parseFloat(confirmPowerRate);
+    const w = parseFloat(confirmWaterRate);
+    void runAuditAgent({
+      redactedImgUrl: lastAuditImg,
+      companyName: confirmCompany.trim() || undefined,
+      reportedElectricityRate: Number.isFinite(p) && p > 0 ? p : undefined,
+      reportedWaterRate: Number.isFinite(w) && w > 0 ? w : undefined,
+      overrideCity: city,
     });
   };
 
@@ -202,7 +272,7 @@ export default function HomePage() {
     setCity('杭州');
     setChatPreviewUrl('/samples/sample-chat.svg');
     setDisputeInput(SAMPLE_DISPUTE_CONTEXT);
-    void runCounterAgent(SAMPLE_DISPUTE_CONTEXT);
+    void runCounterAgent({ overrideText: SAMPLE_DISPUTE_CONTEXT, overrideCity: '杭州' });
   };
 
   const loadSampleContract = () => {
@@ -229,6 +299,9 @@ export default function HomePage() {
   const activeVoiceSummary =
     tab === 'deposit_counter' ? counterResult?.voiceSummary : auditResult?.voiceSummary;
 
+  const canSubmitDispute =
+    !loading && (Boolean(disputeInput.trim()) || Boolean(chatPreviewUrl?.startsWith('data:image')));
+
   return (
     <main className="mx-auto min-h-screen max-w-md bg-[#f4f7fb] pb-16">
       <header className="bg-gradient-to-br from-alipay-500 to-alipay-700 px-4 pb-5 pt-4 text-white shadow-sm">
@@ -238,7 +311,7 @@ export default function HomePage() {
               <ShieldCheck className="h-5 w-5 text-white" />
             </div>
             <div>
-              <h1 className="text-base font-bold tracking-tight">押金盾 V5.0</h1>
+              <h1 className="text-base font-bold tracking-tight">押金盾 V5.1</h1>
               <p className="text-[11px] text-blue-100">租房防坑与退租反杀实战 Agent · 零注册即用</p>
             </div>
           </div>
@@ -327,9 +400,22 @@ export default function HomePage() {
             </div>
 
             {chatPreviewUrl && (
-              <div className="mt-2.5 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+              <div className="relative mt-2.5 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setChatPreviewUrl(null)}
+                  aria-label="移除截图"
+                  className="absolute right-2 top-2 rounded-full bg-slate-900/70 p-1 text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={chatPreviewUrl} alt="房东聊天截图" className="mx-auto max-h-56 object-contain" />
+                {chatPreviewUrl.startsWith('data:image') && !disputeInput.trim() && (
+                  <div className="border-t border-slate-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+                    已载入截图：若服务端已配 Qwen-VL 将自动识图；若为离线模式，建议在下方补充一句扣款理由与金额。
+                  </div>
+                )}
               </div>
             )}
 
@@ -343,11 +429,11 @@ export default function HomePage() {
 
             <button
               type="button"
-              disabled={loading || !disputeInput.trim()}
+              disabled={!canSubmitDispute}
               onClick={() => runCounterAgent()}
               className="mt-2.5 w-full rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-50 active:bg-rose-700"
             >
-              {loading ? 'ReAct Agent 正在实时调用外部工具…' : '立即生成三档反杀话术 & 12345 工单'}
+              {loading ? 'Agent 正在实时调用核查工具…' : '立即生成三档反杀话术 & 12345 工单'}
             </button>
           </section>
         )}
@@ -386,7 +472,7 @@ export default function HomePage() {
               onClick={() => runAuditAgent()}
               className="mt-2.5 w-full rounded-xl bg-alipay-500 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-50 active:bg-alipay-600"
             >
-              {loading ? 'ReAct Agent 正在实时并行核查…' : '3 分钟极速排雷 + 生成补充协议'}
+              {loading ? 'Agent 正在实时并行核查…' : '3 分钟极速排雷 + 生成补充协议'}
             </button>
           </section>
         )}
@@ -395,7 +481,7 @@ export default function HomePage() {
         {tab === 'contract_audit' && pendingContractImg && (
           <AutoRedactor
             imageSrc={pendingContractImg}
-            onConfirm={(redactedUrl) => runAuditAgent(redactedUrl)}
+            onConfirm={(redactedUrl) => runAuditAgent({ redactedImgUrl: redactedUrl })}
             onCancel={() => setPendingContractImg(null)}
           />
         )}
@@ -404,7 +490,7 @@ export default function HomePage() {
         {liveSteps.length > 0 && (
           <div className="rounded-2xl border border-blue-100 bg-white p-3 shadow-sm">
             <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-alipay-700">
-              <span>单核 ReAct Agent 实时工具调用轨迹</span>
+              <span>Agent 实时工具调用轨迹</span>
               <span className="rounded bg-alipay-50 px-1.5 py-0.5 font-mono text-[10px]">
                 NDJSON Live · MCP 2024-11-05
               </span>
@@ -459,13 +545,66 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* 退租反杀结果卡片 */}
+        {/* 退租反杀结果卡片 + 关键数值 2 秒人工确认条 */}
         {tab === 'deposit_counter' && counterResult && (
           <div className="space-y-3">
+            {counterResult.visionNotice && (
+              <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <span>{counterResult.visionNotice}</span>
+              </div>
+            )}
+
             <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-3.5 text-xs leading-relaxed text-slate-800">
-              <strong className="text-rose-700">Agent 实战结论：</strong>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <strong className="text-rose-700">Agent 实战结论：</strong>
+                <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                  {counterResult.runtimeMode === 'live_ai'
+                    ? `千问增强 · ${counterResult.aiModelUsed}`
+                    : '确定性规则引擎模式'}
+                </span>
+              </div>
               {counterResult.summary}
             </div>
+
+            {/* 关键数值 2 秒人工确认条 */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
+                <span className="inline-flex items-center gap-1">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-alipay-500" />
+                  关键数值 2 秒确认（防 OCR/口述偏差）
+                </span>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleRecalcCounter}
+                  className="rounded-lg bg-alipay-500 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+                >
+                  按确认值重算
+                </button>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                <label className="block">
+                  <span className="text-[11px] text-slate-500">合同押金（元）</span>
+                  <input
+                    type="number"
+                    value={confirmDeposit}
+                    onChange={(e) => setConfirmDeposit(e.target.value)}
+                    className="mt-0.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-slate-800 outline-none focus:border-alipay-500 focus:bg-white"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-slate-500">房东主张扣款（元）</span>
+                  <input
+                    type="number"
+                    value={confirmDeduction}
+                    onChange={(e) => setConfirmDeduction(e.target.value)}
+                    className="mt-0.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-rose-600 outline-none focus:border-alipay-500 focus:bg-white"
+                  />
+                </label>
+              </div>
+            </div>
+
             <CounterStrategyCard
               bundle={counterResult}
               onSaveSnapshot={() => setResumeOpen(true)}
@@ -473,13 +612,85 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* 签约排雷结果卡片 */}
+        {/* 签约排雷结果卡片 + 关键数值 2 秒人工确认条 */}
         {tab === 'contract_audit' && auditResult && (
           <div className="space-y-3">
+            {auditResult.visionNotice && (
+              <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <span>{auditResult.visionNotice}</span>
+              </div>
+            )}
+
             <div className="rounded-2xl border border-blue-200 bg-alipay-50/70 p-3.5 text-xs leading-relaxed text-slate-800">
-              <strong className="text-alipay-700">Agent 排雷结论：</strong>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <strong className="text-alipay-700">Agent 排雷结论：</strong>
+                <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                  {auditResult.runtimeMode === 'live_ai'
+                    ? `千问增强 · ${auditResult.aiModelUsed}`
+                    : '确定性规则引擎模式'}
+                </span>
+              </div>
               {auditResult.summary}
             </div>
+
+            {/* 关键数值 2 秒人工确认条 */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
+                <span className="inline-flex items-center gap-1">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-alipay-500" />
+                  关键条款数值 2 秒确认（可微调重算）
+                </span>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleRecalcAudit}
+                  className="rounded-lg bg-alipay-500 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+                >
+                  按确认值重算
+                </button>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                <label className="col-span-3 block">
+                  <span className="text-[11px] text-slate-500">甲方公司/二房东（个人房东可留空）</span>
+                  <input
+                    type="text"
+                    value={confirmCompany}
+                    onChange={(e) => setConfirmCompany(e.target.value)}
+                    placeholder="如：杭州安居优品公寓管理有限公司"
+                    className="mt-0.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-slate-800 outline-none focus:border-alipay-500 focus:bg-white"
+                  />
+                </label>
+                <label className="col-span-1 block">
+                  <span className="text-[11px] text-slate-500">电费（元/度）</span>
+                  <input
+                    type="number"
+                    step="0.05"
+                    value={confirmPowerRate}
+                    onChange={(e) => setConfirmPowerRate(e.target.value)}
+                    placeholder="如 1.5"
+                    className="mt-0.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-rose-600 outline-none focus:border-alipay-500 focus:bg-white"
+                  />
+                </label>
+                <label className="col-span-1 block">
+                  <span className="text-[11px] text-slate-500">水费（元/吨）</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={confirmWaterRate}
+                    onChange={(e) => setConfirmWaterRate(e.target.value)}
+                    placeholder="如 8"
+                    className="mt-0.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-rose-600 outline-none focus:border-alipay-500 focus:bg-white"
+                  />
+                </label>
+                <div className="col-span-1 flex items-end">
+                  <span className="w-full rounded-lg bg-slate-100 px-2 py-1.5 text-center text-[11px] font-medium text-slate-600">
+                    城市：{city}
+                  </span>
+                </div>
+              </div>
+            </div>
+
             <RiskAuditCard bundle={auditResult} />
           </div>
         )}

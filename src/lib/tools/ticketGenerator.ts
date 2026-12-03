@@ -43,11 +43,22 @@ export function generateDisputeTicket(params: {
 
   const cleanFacts = params.facts.replace(/\s+/g, ' ').slice(0, 120);
 
+  const demandItems: string[] = [
+    `请房管部门依法介入核查，督促出租人限期全额退还被非法克扣的押金 ${deduction} 元；`,
+  ];
+  if (hasUtilityIssue) {
+    demandItems.push(
+      '请市场监管部门依法查处出租人违规加价收取水电费的行为并责令退还多收差价；'
+    );
+  }
+  demandItems.push('如出租人为住房租赁企业或二房东，请核查其是否依法完成开业备案与资金监管。');
+  const formattedDemands = demandItems.map((item, idx) => `${idx + 1}. ${item}`).join('');
+
   const ticketDraft = [
     `【投诉标题】举报${city}出租人违反《住房租赁条例》无正当理由克扣押金${hasUtilityIssue ? '并违规加收水电费' : ''}`,
     `【事实经过】本人承租${city}涉案房屋，合同约定押金 ${deposit} 元。现已按约退租交房，出租人以“${cleanFacts}”等正常使用损耗或无依据理由，强行扣留押金 ${deduction} 元，且拒绝出示原始购买发票与第三方合理维修报价单。`,
     `【法律依据】1. 2025 年国务院令第 812 号《住房租赁条例》第十条：除合同约定情形外，出租人无正当理由不得扣减押金；2. 《民法典》第七百一十条：正常使用导致租赁物损耗的，承租人不承担赔偿责任。${hasUtilityIssue ? ' 3. 《电力法》第四十四条：禁止任何单位和个人在电费中加收其他费用。' : ''}`,
-    `【明确诉求】1. 请房管部门依法介入核查，督促出租人限期全额退还被非法克扣的押金 ${deduction} 元；${hasUtilityIssue ? '2. 请市场监管部门依法查处出租人违规加价收取水电费的行为并责令退还多收差价；' : ''}2. 如出租人为住房租赁企业或二房东，请核查其是否依法完成开业备案与资金监管。`,
+    `【明确诉求】${formattedDemands}`,
   ].join('\n');
 
   const recommendAntChainEvidence = deduction > 1500;
@@ -86,7 +97,7 @@ export function generateDisputeTicket(params: {
     `诉讼费用：${litigationReferenceTable.feeEstimate}`,
     ...litigationReferenceTable.coreClaims.map((c, i) => `诉求${i + 1}：${c}`),
     '',
-    '（本材料由押金盾 V5.0 免费生成，仅作生活维权参考，不构成执业律师法律意见）',
+    '（本材料由押金盾 V5.1 免费生成，仅作生活维权参考，不构成执业律师法律意见）',
   ].join('\n');
 
   return {

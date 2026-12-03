@@ -3,6 +3,7 @@ import {
   CounterBundle,
   OcrLineBox,
   ResumeSnapshot,
+  RoleplayContext,
   RoleplayResult,
   ToolTraceStep,
 } from './types';
@@ -146,6 +147,9 @@ export async function runContractAuditPipeline(
   const diffResult = diffContractWithModel({
     contractText: effectiveText || params.userQuery,
     ocrLines: effectiveOcrLines,
+    reportedElectricityRate: inferredPower,
+    reportedWaterRate: inferredWater,
+    utilityTariff,
   });
   const doneDiff: ToolTraceStep = {
     ...diffStep,
@@ -184,11 +188,18 @@ export async function runContractAuditPipeline(
     enterpriseRisk,
     utilityTariff,
     traces,
+    runtimeMode: 'offline_rules',
+    extractedMeta: {
+      city: inferredCity,
+      companyName: inferredCompany,
+      reportedElectricityRate: inferredPower,
+      reportedWaterRate: inferredWater,
+    },
   };
 }
 
 /**
- * 场景二：退租“提灯定损”押金克扣实战反杀（Round 3 重造：100% 动态拆解争议项与话术）
+ * 场景二：退租“提灯定损”押金克扣实战反杀（100% 动态拆解争议项与话术）
  */
 export async function runDepositCounterPipeline(
   params: {
@@ -196,6 +207,8 @@ export async function runDepositCounterPipeline(
     city?: string;
     depositAmount?: number;
     claimedDeduction?: number;
+    reportedElectricityRate?: number;
+    reportedWaterRate?: number;
   },
   hooks?: PipelineHooks
 ): Promise<CounterBundle> {
@@ -205,15 +218,32 @@ export async function runDepositCounterPipeline(
   const deductMatch = ctx.match(/(?:扣|赔|要|收)[^\d]{0,8}(\d{2,5})\s*元?/);
   const depositMatch = ctx.match(/押金[^\d]{0,8}(\d{3,5})\s*元?/);
   const claimedDeduction =
-    params.claimedDeduction || (deductMatch ? parseInt(deductMatch[1], 10) : 2200);
+    typeof params.claimedDeduction === 'number' && params.claimedDeduction > 0
+      ? params.claimedDeduction
+      : deductMatch
+      ? parseInt(deductMatch[1], 10)
+      : 2200;
   const depositAmount =
-    params.depositAmount ||
-    (depositMatch ? parseInt(depositMatch[1], 10) : Math.max(claimedDeduction, 3000));
+    typeof params.depositAmount === 'number' && params.depositAmount > 0
+      ? params.depositAmount
+      : depositMatch
+      ? parseInt(depositMatch[1], 10)
+      : Math.max(claimedDeduction, 3000);
 
   const powerMatch = ctx.match(/电费[^\d]{0,12}(\d+(?:\.\d+)?)\s*元\/度/);
   const waterMatch = ctx.match(/水费[^\d]{0,12}(\d+(?:\.\d+)?)\s*元\/吨/);
-  const reportedPower = powerMatch ? parseFloat(powerMatch[1]) : undefined;
-  const reportedWater = waterMatch ? parseFloat(waterMatch[1]) : undefined;
+  const reportedPower =
+    typeof params.reportedElectricityRate === 'number'
+      ? params.reportedElectricityRate
+      : powerMatch
+      ? parseFloat(powerMatch[1])
+      : undefined;
+  const reportedWater =
+    typeof params.reportedWaterRate === 'number'
+      ? params.reportedWaterRate
+      : waterMatch
+      ? parseFloat(waterMatch[1])
+      : undefined;
 
   const traces: ToolTraceStep[] = [];
 
@@ -328,7 +358,7 @@ export async function runDepositCounterPipeline(
     .toUpperCase()}`;
 
   const suggestedSnapshot: ResumeSnapshot = {
-    v: '5.0',
+    v: '5.1',
     case_id: caseId,
     city: city || '未指定城市',
     deposit: depositAmount,
@@ -366,19 +396,46 @@ export async function runDepositCounterPipeline(
     ticket,
     suggestedSnapshot,
     traces,
+    runtimeMode: 'offline_rules',
+    extractedMeta: {
+      city: city || '杭州',
+      depositAmount,
+      claimedDeduction,
+      reportedElectricityRate: reportedPower,
+      reportedWaterRate: reportedWater,
+    },
   };
 }
 
 /**
- * 模拟强势房东实战陪练（Round 8 毒舌评审重造：4 维真实评分 + 动态态度演进，绝不写死固定回复）
+ * 模拟强势房东实战陪练（4 维真实评分 + 绑定本案真实押金/扣款金额与争议项，绝不写死 2200/800）
  */
-export function runLandlordRoleplay(userMessage: string, round: number): RoleplayResult {
+export function runLandlordRoleplay(
+  userMessage: string,
+  round: number,
+  context?: RoleplayContext
+): RoleplayResult {
   const msg = userMessage.trim();
+  const deposit =
+    typeof context?.depositAmount === 'number' && context.depositAmount > 0
+      ? context.depositAmount
+      : 3000;
+  const claimed =
+    typeof context?.claimedDeduction === 'number' && context.claimedDeduction > 0
+      ? context.claimedDeduction
+      : 2200;
+  const refundAfterClaim = Math.max(0, deposit - claimed);
+  const softeningClaim = Math.max(150, Math.min(claimed - 100, Math.round((claimed * 0.35) / 50) * 50));
+  const itemsLabel =
+    context?.extractedItems && context.extractedItems.length > 0
+      ? context.extractedItems.join('、')
+      : '房屋损耗';
+
   const dimensions = {
     burdenShift: /(发票|报价|凭证|证据|对比照|第三方)/.test(msg),
     legalCitation: /(民法典|710|712|812|住房租赁条例|条例|自然损耗|正常损耗)/.test(msg),
-    marketAnchor: /(市场价|市价|折旧|残值|60|80|100|清洗|局部|补漆)/.test(msg),
-    ticketLeverage: /(12345|12315|房管|住建|起诉|小额诉讼|50元|电子回单|几点前|今天)/.test(msg),
+    marketAnchor: /(市场价|市价|折旧|残值|60|80|100|清洗|局部|补漆|合理)/.test(msg),
+    ticketLeverage: /(12345|12315|房管|住建|起诉|小额诉讼|50元|电子回单|几点前|今天|今晚)/.test(msg),
   };
 
   const hitCount = Object.values(dimensions).filter(Boolean).length;
@@ -386,51 +443,47 @@ export function runLandlordRoleplay(userMessage: string, round: number): Rolepla
 
   if (hitCount >= 3 || (round >= 2 && hitCount >= 2 && dimensions.ticketLeverage)) {
     return {
-      landlordReply:
-        '【模拟房东·气势彻底松动】行行行，你也别动不动就 12345 和小额诉讼的，大家都嫌麻烦。这样吧，我也不扣两千多了，你把水电尾款结一下，押金我现在原路转回你支付宝行了吧？',
+      landlordReply: `【模拟房东·气势彻底松动】行行行，你也别动不动就 12345 和小额诉讼的，大家都嫌麻烦。这样吧，【${itemsLabel}】这 ${claimed} 元我也不扣了，你把水电尾款结一下，${deposit} 元押金我现在原路转回你支付宝行了吧？`,
       landlordMood: 'conceding',
       score,
       dimensions,
-      coachTip: `谈判得分 ${score}/100！你同时打出了「法条底线 + 官方投诉/诉讼成本」组合拳，房东评估违法成本后已经服软。现实中此时立刻盯紧到账截图，收到全额退款再交钥匙。`,
-      suggestedNextReply:
-        '好的，水电按实际表数结清，请您现在将剩余押金原路转回我的支付宝账户，我核对到账后立即完成交房确认。',
+      coachTip: `谈判得分 ${score}/100！你同时打出了「法条底线 + 官方投诉/诉讼成本」组合拳，房东评估违法成本后已经服软。现实中此时立刻盯紧到账截图，收到全额 ¥${deposit} 退款再交钥匙。`,
+      suggestedNextReply: `好的，水电按实际表数结清，请您现在将全额押金 ${deposit} 元原路转回我的支付宝账户，我核对到账后立即完成交房确认。`,
+      aiPowered: false,
     };
   }
 
   if (hitCount === 2) {
     return {
-      landlordReply:
-        '【模拟房东·开始狡辩退让】我也不是不讲理，发票时间久了找不到了，但我找熟人师傅看确实要花钱！这样吧，我退一步只扣你 800 块，大家各让一步别折腾了。',
+      landlordReply: `【模拟房东·开始狡辩退让】我也不是不讲理，发票时间久了找不到了，但【${itemsLabel}】我找熟人师傅看确实要花钱！这样吧，我退一步不扣 ${claimed} 了，只扣你 ${softeningClaim} 块，大家各让一步别折腾了。`,
       landlordMood: 'softening',
       score,
       dimensions,
-      coachTip: `谈判得分 ${score}/100！房东已经从“一分不退”退让到“只扣 800”，说明你的${dimensions.legalCitation ? '法条引用' : '举证追问'}起效了！千万别急着答应 800，下一句补上「截止时间 + 12345/50元小额诉讼 + 支付宝电子回单」直接拿下全额。`,
-      suggestedNextReply:
-        '没有原始发票和第三方正规报价单的口头 800 元我同样不认可。我已导出带电子签章的支付宝押金转账回单并填好 12345 投诉工单，今晚 20:00 前未全额退款，我直接提交 12345 并走 50 元小额诉讼。',
+      coachTip: `谈判得分 ${score}/100！房东已经从扣 ¥${claimed} 退让到只扣 ¥${softeningClaim}，说明你的${dimensions.legalCitation ? '法条引用' : '举证追问'}起效了！千万别急着答应 ¥${softeningClaim}，下一句补上「截止时间 + 12345/50元小额诉讼 + 支付宝电子回单」直接拿下全额。`,
+      suggestedNextReply: `没有原始发票和第三方正规报价单的口头 ${softeningClaim} 元我同样不认可。我已导出带电子签章的支付宝押金转账回单并填好 12345 投诉工单，今晚 20:00 前未全额退还 ${deposit} 元押金，我直接提交 12345 并走 50 元小额诉讼。`,
+      aiPowered: false,
     };
   }
 
   if (hitCount === 1) {
     return {
-      landlordReply:
-        '【模拟房东·强硬试探】什么发票不发票的，我房子租给你之前好好的，现在变成这样我肯定要扣钱！你要是不认，押金我就先压着，你自己看着办！',
+      landlordReply: `【模拟房东·强硬试探】什么发票不发票的，我房子租给你之前好好的，现在【${itemsLabel}】成这样我肯定要扣 ${claimed} 元！你要是不认，${deposit} 元押金我就先压着，你自己看着办！`,
       landlordMood: 'defensive',
       score,
       dimensions,
       coachTip: `谈判得分 ${score}/100。你命中了 1 个发力点，但威慑力还不够。下一句别跟房东纠缠“到底脏不脏”，直接甩出《民法典》第 710 条 + 市场合理参考价 + 12345 实名投诉截止时间。`,
-      suggestedNextReply:
-        '按《民法典》第 710 条和 2025《住房租赁条例》第 10 条，正常使用损耗免赔，无正当理由不得扣押金。市场正常处理价也就几十到一百多元，您拿不出正规票据却强扣押金，今天 18:00 前不退我将直接提交 12345 房管投诉。',
+      suggestedNextReply: `按《民法典》第 710 条和 2025《住房租赁条例》第 10 条，正常使用损耗免赔，无正当理由不得扣押金。针对【${itemsLabel}】您拿不出原始发票和第三方合理报价却强扣 ${claimed} 元，今天 18:00 前不退还 ${deposit} 元押金，我将直接提交 12345 房管投诉。`,
+      aiPowered: false,
     };
   }
 
   return {
-    landlordReply:
-      '【模拟房东·气焰嚣张】年轻人别跟我讲情面，合同里白纸黑字写着恢复原状！今天要么扣 2200 退你 800，要么一分不退慢慢耗！',
+    landlordReply: `【模拟房东·气焰嚣张】年轻人别跟我讲情面，合同里白纸黑字写着恢复原状！【${itemsLabel}】今天要么扣 ${claimed} 元${refundAfterClaim > 0 ? `退你 ${refundAfterClaim} 元` : ''}，要么 ${deposit} 元押金一分不退慢慢耗！`,
     landlordMood: 'aggressive',
     score,
     dimensions,
     coachTip: `谈判得分 ${score}/100。你刚才的回复偏情绪化或软弱，没有击中房东软肋（举证倒置、法条、市场价、12345/起诉成本）。试试点下方教练推荐句，立刻扭转局面！`,
-    suggestedNextReply:
-      '我拒绝无依据扣款。依据《民法典》第 710 条正常损耗免赔，如果您主张人为损坏，请先出示原始购买发票与第三方正规报价单；否则请按《住房租赁条例》第 10 条在今天 18:00 前全额退还押金，逾期我将提交 12345 投诉并申请小额诉讼。',
+    suggestedNextReply: `我拒绝无依据扣款 ${claimed} 元。依据《民法典》第 710 条正常损耗免赔，如果您主张【${itemsLabel}】属于人为损坏，请先出示原始购买发票与第三方正规报价单；否则请按《住房租赁条例》第 10 条在今天 18:00 前全额退还押金 ${deposit} 元，逾期我将提交 12345 投诉并申请小额诉讼。`,
+    aiPowered: false,
   };
 }
