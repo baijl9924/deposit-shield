@@ -1,0 +1,204 @@
+export interface OcrLineBox {
+  lineId: string;
+  text: string;
+  /** 归一化坐标 0..1000，确保在不同手机分辨率与支付宝 WebView 下红框零偏移 */
+  bbox: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  };
+}
+
+export interface RedBoxAnnotation {
+  id: string;
+  lineId?: string;
+  severity: 'high' | 'medium';
+  clauseTitle: string;
+  originalSnippet: string;
+  plainVernacular: string;
+  standardDiff: {
+    modelContractClause: string;
+    deviationSummary: string;
+  };
+  negotiationScript: string;
+  statuteRef: {
+    title: string;
+    article: string;
+    url: string;
+  };
+  bbox?: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  };
+}
+
+export interface MissingClauseItem {
+  id: string;
+  title: string;
+  whyImportant: string;
+  addendumText: string;
+}
+
+export interface EnterpriseRiskResult {
+  checked: boolean;
+  isIndividualLandlord: boolean;
+  companyName: string;
+  registrationStatus: '存续' | '经营异常' | '注销/吊销' | '未查得/个人房东';
+  riskLevel: 'high' | 'medium' | 'low' | 'none';
+  abnormalRecords: string[];
+  lawsuitSummary: {
+    totalCases: number;
+    rentalDisputeCases: number;
+    highlight: string;
+  };
+  paymentTrapWarning?: string;
+  complianceChecklist: string[];
+  verifiedAt: string;
+  dataSource: string;
+  recommendZhimaDepositFree: boolean;
+}
+
+export interface UtilityTariffResult {
+  city: string;
+  propertyType: 'residential' | 'commercial_residential';
+  reportedElectricityRate?: number;
+  reportedWaterRate?: number;
+  officialTier1Rate: number;
+  officialSharedMeterRate: number;
+  officialWaterRate: number;
+  officialRangeLabel: string;
+  isElectricityOvercharged: boolean;
+  isWaterOvercharged: boolean;
+  isOvercharged: boolean;
+  overchargePerKwh: number;
+  overchargePerTon: number;
+  estimatedYearlyOvercharge: number;
+  policyNote: string;
+  sourceTitle: string;
+  sourceUrl: string;
+  suggestAlipayUtilityBill: boolean;
+}
+
+export interface StatuteItem {
+  id: string;
+  lawName: string;
+  article: string;
+  summary: string;
+  fullText: string;
+  sourceUrl: string;
+  tags: string[];
+}
+
+export interface MarketRepairAnchor {
+  category: string;
+  item: string;
+  landlordClaim: string;
+  reasonableRange: string;
+  legalRule: string;
+  isNormalWear: boolean;
+}
+
+export interface CounterTier {
+  level: 'gentle' | 'legal' | 'ultimatum';
+  label: string;
+  goal: string;
+  message: string;
+}
+
+export interface DisputeTicketResult {
+  channel: '12345_住建房产管理' | '12315_市场监管价格违法' | '12345_12315双通道';
+  channelReason: string;
+  title: string;
+  ticketDraft: string;
+  evidenceChecklist: string[];
+  alipayReceiptGuide: string[];
+  fullPackageText: string;
+  litigationReferenceTable: {
+    claimType: string;
+    defendantInfoHint: string;
+    coreClaims: string[];
+    statutoryBasis: string[];
+    feeEstimate: string;
+  };
+  recommendAntChainEvidence: boolean;
+  antChainReason?: string;
+}
+
+export interface TimelineEntry {
+  date: string;
+  action: string;
+  note?: string;
+}
+
+export interface ResumeSnapshot {
+  v: '4.5' | '5.0';
+  case_id: string;
+  city: string;
+  deposit: number;
+  claimed_deduction: number;
+  key_facts: string[];
+  last_strategy: string;
+  next_action: string;
+  timeline?: TimelineEntry[];
+  updated_at: string;
+}
+
+export interface ToolTraceStep {
+  tool: string;
+  label: string;
+  status: 'running' | 'done';
+  summary?: string;
+  durationMs?: number;
+}
+
+export interface AuditBundle {
+  mode: 'contract_audit';
+  summary: string;
+  voiceSummary: string;
+  imageUrl?: string;
+  annotations: RedBoxAnnotation[];
+  missingClauses: MissingClauseItem[];
+  supplementAgreement: string;
+  handoverScriptPack: string;
+  enterpriseRisk?: EnterpriseRiskResult;
+  utilityTariff?: UtilityTariffResult;
+  traces: ToolTraceStep[];
+}
+
+export interface CounterBundle {
+  mode: 'deposit_counter';
+  summary: string;
+  voiceSummary: string;
+  extractedItems: string[];
+  landlordTricks: string[];
+  marketRepairAnchors: MarketRepairAnchor[];
+  tiers: CounterTier[];
+  statutes: StatuteItem[];
+  utilityTariff?: UtilityTariffResult;
+  ticket: DisputeTicketResult;
+  suggestedSnapshot: ResumeSnapshot;
+  traces: ToolTraceStep[];
+}
+
+export interface RoleplayResult {
+  landlordReply: string;
+  landlordMood: 'aggressive' | 'defensive' | 'softening' | 'conceding';
+  score: number;
+  dimensions: {
+    burdenShift: boolean;
+    legalCitation: boolean;
+    marketAnchor: boolean;
+    ticketLeverage: boolean;
+  };
+  coachTip: string;
+  suggestedNextReply: string;
+}
+
+export type StreamEvent =
+  | { type: 'step_start'; step: ToolTraceStep }
+  | { type: 'step_done'; step: ToolTraceStep }
+  | { type: 'result'; degraded: boolean; data: AuditBundle | CounterBundle }
+  | { type: 'error'; message: string };
