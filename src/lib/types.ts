@@ -231,8 +231,57 @@ export interface RoleplayResult {
   aiPowered?: boolean;
 }
 
+export interface ClarificationOption {
+  label: string;
+  replyText: string;
+}
+
+export interface ClarificationPrompt {
+  question: string;
+  missingSlots: string[];
+  quickOptions: ClarificationOption[];
+}
+
+export interface AlipayTrustCardData {
+  kind: 'alipay_receipt_guide' | 'legal_template_confirm';
+  title: string;
+  badge: string;
+  summary: string;
+  requiresUserConfirmation: true;
+  freeService: true;
+  city?: string;
+  steps?: string[];
+  templateTitle?: string;
+  templateContent?: string;
+  confirmLabel: string;
+  cancelLabel: string;
+}
+
+export interface AutonomousAgentResult {
+  mode: 'autonomous';
+  reply: string;
+  voiceSummary30s: string;
+  runtimeMode: 'live_tool_calling' | 'offline_deterministic_agent';
+  aiModelUsed?: string;
+  auditBundle?: AuditBundle;
+  counterBundle?: CounterBundle;
+  roleplayResult?: RoleplayResult;
+  utilityTariff?: UtilityTariffResult;
+  statutes?: StatuteItem[];
+  alipayTrustCards: AlipayTrustCardData[];
+  clarification?: ClarificationPrompt;
+  traces: ToolTraceStep[];
+  extractedMeta?: {
+    city?: string;
+    depositAmount?: number;
+    claimedDeduction?: number;
+    extractedItems?: string[];
+  };
+}
+
 export type StreamEvent =
   | { type: 'step_start'; step: ToolTraceStep }
   | { type: 'step_done'; step: ToolTraceStep }
-  | { type: 'result'; degraded: boolean; data: AuditBundle | CounterBundle }
+  | { type: 'clarification'; clarification: ClarificationPrompt }
+  | { type: 'result'; degraded: boolean; data: AuditBundle | CounterBundle | AutonomousAgentResult }
   | { type: 'error'; message: string };

@@ -5,6 +5,7 @@ import {
   runDepositCounterPipeline,
   runLandlordRoleplay,
 } from '@/lib/agentEngine';
+import { runAutonomousDepositAgent } from '@/lib/autonomousAgent';
 import {
   analyzeImageWithQwenVL,
   enhanceAuditWithQwen,
@@ -46,8 +47,9 @@ const RoleplayContextSchema = z.object({
 });
 
 const ChatRequestSchema = z.object({
-  mode: z.enum(['contract_audit', 'deposit_counter', 'roleplay']),
+  mode: z.enum(['auto', 'contract_audit', 'deposit_counter', 'roleplay']).default('auto'),
   stream: z.boolean().optional(),
+  forceOffline: z.boolean().optional(),
   query: z.string().optional(),
   contractText: z.string().optional(),
   city: z.string().max(30).optional(),
@@ -61,6 +63,24 @@ const ChatRequestSchema = z.object({
   roleplayRound: z.number().int().min(1).max(20).optional(),
   roleplayContext: RoleplayContextSchema.optional(),
   resumeContext: z.string().max(1000).optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(1500),
+      })
+    )
+    .max(12)
+    .optional(),
+  caseContext: z
+    .object({
+      city: z.string().max(30).optional(),
+      depositAmount: z.number().min(0).max(500000).optional(),
+      claimedDeduction: z.number().min(0).max(500000).optional(),
+      extractedItems: z.array(z.string().max(40)).max(12).optional(),
+      roleplayRound: z.number().int().min(0).max(20).optional(),
+    })
+    .optional(),
 });
 
 function resolveClientRateLimitKey(req: NextRequest): string {
@@ -155,6 +175,44 @@ export async function POST(req: NextRequest) {
           };
         }
         emit?.({ type: 'step_done', step: visionTrace });
+      }
+
+      if (body.mode === 'auto') {
+        const mergedQuery = [cleanResume, cleanQuery, visionExtracted].filter(Boolean).join('\n');
+        const autoRes = await runAutonomousDepositAgent({
+          query: mergedQuery || cleanContract || '帮我租房维权',
+          contractText: [cleanContract, visionExtracted].filter(Boolean).join('\n') || undefined,
+          city: body.city,
+          companyName: body.companyName,
+          depositAmount: body.depositAmount,
+          claimedDeduction: body.claimedDeduction,
+          reportedElectricityRate: body.reportedElectricityRate,
+          reportedWaterRate: body.reportedWaterRate,
+          imageUrl: body.imageUrl,
+          ocrLines: body.ocrLines,
+          history: body.history,
+          caseContext: body.caseContext,
+          forceOffline: Boolean(body.forceOffline) || !allowed,
+          onStepStart: emit ? (step) => emit({ type: 'step_start', step }) : undefined,
+          onStepDone: emit ? (step) => emit({ type: 'step_done', step }) : undefined,
+          onClarification: emit ? (clarification) => emit({ type: 'clarification', clarification }) : undefined,
+        });
+        if (visionTrace) autoRes.traces.unshift(visionTrace);
+        if (autoRes.auditBundle) {
+          autoRes.auditBundle.visionUsed = visionUsed || Boolean(body.ocrLines?.length);
+          if (hasRealUploadedImage && !visionUsed && !hasCloudOcr && !body.ocrLines?.length) {
+            autoRes.auditBundle.visionNotice =
+              '当前服务器未配置云端视觉/OCR Key（离线规则模式），本次扫雷仅基于您输入的文字条款。';
+          }
+        }
+        if (autoRes.counterBundle) {
+          autoRes.counterBundle.visionUsed = visionUsed;
+          if (hasRealUploadedImage && !visionUsed) {
+            autoRes.counterBundle.visionNotice =
+              '当前服务器未配置 Qwen-VL 视觉 Key（离线规则模式），已基于您的文字描述生成反杀策略。';
+          }
+        }
+        return autoRes;
       }
 
       if (body.mode === 'contract_audit') {

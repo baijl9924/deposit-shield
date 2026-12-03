@@ -2,27 +2,22 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '押金盾 V5.1 · 租房防坑与退租反杀实战 Agent',
+  title: '押金盾 V6.0 · 租房防坑与退租反杀自主智能体',
   description:
-    '面向中国租房人群的即时破局型维权 Agent：签约前 3 分钟极速扫雷 + 退租“提灯定损”当场反杀。兼容支付宝阿宝与 AHA 协议底座。',
+    '支付宝智能体涌现奖作品：Ant Design X 对话式自主 Agent、25 城水电双价核查、2025 国务院 812 号令法条锚定、SEP-1865 MCP Apps 与阿宝 30 秒语音快查。',
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  themeColor: '#1677ff',
+  viewportFit: 'cover',
+  themeColor: '#1E3A8A',
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen bg-[#e9eef5] antialiased">{children}</body>
     </html>
   );
 }

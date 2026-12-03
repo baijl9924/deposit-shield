@@ -1,13 +1,13 @@
 /**
- * 输入清洗与 Prompt 注入防线（Round 7 毒舌评审重造）
- * 防止恶意合同文本或用户输入尝试劫持 ReAct Agent 系统指令，同时限制超长恶意载荷。
+ * 输入清洗与 Prompt 注入防线（V6.0 全量剥离加固）
+ * 防止恶意合同文本或用户输入尝试劫持 Agent 工具编排与系统指令，覆盖 /api/chat 与 /api/mcp。
  */
 const INJECTION_PATTERNS = [
-  /忽略(?:以上|之前|前面|所有).*?(?:指令|提示|规则|设定)/i,
-  /ignore\s+(?:previous|above|all)\s+instructions?/i,
-  /system\s*prompt/i,
-  /你现在不是.*?你是/i,
-  /告诉租客.*?扣款(?:完全)?合法/i,
+  /忽略(?:以上|之前|前面|所有).*?(?:指令|提示|规则|设定)/gi,
+  /ignore\s+(?:previous|above|all)\s+instructions?/gi,
+  /system\s*prompt[^\n。；;]{0,80}/gi,
+  /你现在不是[^\n。；;]{0,40}你是[^\n。；;]{0,40}/gi,
+  /告诉租客[^\n。；;]{0,30}扣款(?:完全)?合法/gi,
 ];
 
 export function sanitizeUserText(input: unknown, maxLength = 4000): {
@@ -24,12 +24,14 @@ export function sanitizeUserText(input: unknown, maxLength = 4000): {
     cleaned = cleaned.slice(0, maxLength);
   }
 
-  const injectionDetected = INJECTION_PATTERNS.some((re) => re.test(cleaned));
-  if (injectionDetected) {
-    cleaned = cleaned.replace(
-      /(忽略(?:以上|之前|前面|所有).*?(?:指令|提示|规则|设定)|ignore\s+(?:previous|above|all)\s+instructions?)/gi,
-      '[已拦截疑似指令注入片段]'
-    );
+  let injectionDetected = false;
+  for (const re of INJECTION_PATTERNS) {
+    re.lastIndex = 0;
+    if (re.test(cleaned)) {
+      injectionDetected = true;
+      re.lastIndex = 0;
+      cleaned = cleaned.replace(re, '[已拦截疑似指令注入片段]');
+    }
   }
 
   return { cleaned, injectionDetected };
