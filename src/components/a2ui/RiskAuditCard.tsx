@@ -90,11 +90,12 @@ export function RiskAuditCard({
     <article aria-label="租房合同排雷单" className="ds-enter border border-line-strong bg-card">
       {/* 顶栏核查结论（Persimmon Edition 档案批注头，移动端紧凑保首屏直达红框合同） */}
       <div className="px-3.5 py-3 sm:px-5 sm:py-4">
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="font-mono text-[11px] tracking-wider text-ink-soft">
-            {bundle.extractedMeta?.city || '租房'} · 签约前合同排雷单
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="truncate font-mono text-[11px] tracking-wider text-ink-soft">
+            {bundle.extractedMeta?.city || '租房'} · <span className="sm:hidden">合同排雷</span>
+            <span className="hidden sm:inline">签约前合同排雷单</span>
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {voiceSummary30s && onToggleVoice && (
               <button
                 type="button"
@@ -108,19 +109,22 @@ export function RiskAuditCard({
                   </>
                 ) : (
                   <>
-                    <Volume2 className="h-3 w-3 text-persimmon" aria-hidden="true" /> 30秒语音
+                    <Volume2 className="h-3 w-3 text-persimmon" aria-hidden="true" /> 语音
                   </>
                 )}
               </button>
             )}
             <span
-              className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+              className={`shrink-0 border px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:px-2 ${
                 isHighAlert
                   ? 'border-seal bg-persimmon-wash text-seal'
                   : 'border-line-strong bg-paper text-ink'
               }`}
             >
-              {isHighAlert ? '高风险 · 建议改条款后再签' : '建议补签补充协议'}
+              <span className="sm:hidden">{isHighAlert ? '高风险 · 先改条款' : '建议补签'}</span>
+              <span className="hidden sm:inline">
+                {isHighAlert ? '高风险 · 建议改条款后再签' : '建议补签补充协议'}
+              </span>
             </span>
           </div>
         </div>

@@ -2169,7 +2169,7 @@ export function AgentWorkspace() {
                               </span>
                             )}
                           </span>
-                          <span className="mt-0.5 block text-[11px] leading-snug text-ink-soft">
+                          <span className="mt-0.5 block text-[11.5px] leading-snug text-ink/75">
                             {task.hint}
                           </span>
                         </span>
@@ -2333,7 +2333,7 @@ export function AgentWorkspace() {
                 type="text"
                 value={followUpInput}
                 onChange={(e) => setFollowUpInput(e.target.value)}
-                placeholder="贴房东新回复，或继续追问…"
+                placeholder="贴房东新回复，或直接追问"
                 aria-label="输入租房合同条款或押金扣款情况"
                 className="h-10 min-w-0 flex-1 border border-line-strong bg-card px-3 text-sm text-ink placeholder:text-ink-faint focus:border-persimmon focus:outline-none"
               />

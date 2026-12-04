@@ -31,7 +31,7 @@ export function RiskHighlighter({ imageUrl, annotations }: RiskHighlighterProps)
     <div>
       {/* 本地脱敏隐私校验条 + 合同纸面原图 + 朱红红框定位 */}
       <div className="mb-1.5 flex items-center justify-between gap-2 border border-forest/35 bg-forest-wash px-2.5 py-1 text-[10.5px] font-medium text-forest">
-        <span>✓ 已在本地涂黑姓名 / 身份证 / 手机号（原图不出设备）</span>
+        <span className="truncate">✓ 本地已脱敏（姓名/身份证/手机不出设备）</span>
         <span className="shrink-0 font-mono text-[10px]">点红框看坑</span>
       </div>
       <div className="relative border border-line-strong bg-paper">

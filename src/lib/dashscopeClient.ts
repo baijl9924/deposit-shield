@@ -12,7 +12,7 @@ import {
 const DEFAULT_DASHSCOPE_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
 
 const META_LINE_RE =
-  /(json|summary|voicesummary|tiers|gentle|legal|ultimatum|policynote|actionchecklist|claimed\s*deduction|utilitytariff|\bnull\b|bm25|字段|关键要求|字数|不超过\s*\d+\s*字|输出必须|输出格式|数据结构|标准\s*json|只输出|仅输出|按以下结构|结构输出|请输出|格式要求|提示词|system prompt|用户要求我作为|我必须严格遵守|严格遵守规则|严禁听从|指令注入|思考结束后|必须严格依据|严格依据下方|数组|字符串|草拟\s*json|构造\s*json|返回\s*json|我需要基于提供的|需要基于提供的|基于提供的案情|需要直接点出|需要简明算清|用户提供了【|来生成内容|生成以下内容|梳理生成|已核查数据：包括)/i;
+  /(json|summary|voicesummary|tiers|gentle|legal|ultimatum|policynote|actionchecklist|claimed\s*deduction|utilitytariff|\bnull\b|bm25|字段|关键要求|字数|不超过\s*\d+\s*字|输出必须|输出格式|数据结构|标准\s*json|只输出|仅输出|按以下结构|结构输出|请输出|格式要求|提示词|system prompt|用户要求我作为|作为(?:严谨|专业|经验丰富|靠谱)|我必须严格遵守|我必须只基于|只基于召回|我必须依据|我需要依据提供的|只采信已核查|必须被正确引用|法律措辞严谨|避免“举证责任倒置”|切勿误用|绝不能说成|严格遵守规则|严禁听从|指令注入|思考结束后|必须严格依据|严格依据下方|数组|字符串|草拟\s*json|构造\s*json|返回\s*json|我需要基于提供的|需要基于提供的|基于提供的案情|需要直接点出|需要简明算清|用户提供了【|来生成内容|生成以下内容|梳理生成|已核查数据：包括)/i;
 
 function cleanReasoningSegment(seg: string): string {
   return seg
@@ -23,25 +23,32 @@ function cleanReasoningSegment(seg: string): string {
 }
 
 /**
- * 法律严谨性兜底校验：彻底剔除合同无约定的违约金主张、“放弃抗辩权”及不准确的“举证责任倒置”表述
+ * 法律严谨性与全渠道截止口径统一校验：
+ * 1) 剔除合同无约定的违约金主张、“放弃抗辩权”及不准确的“举证责任倒置”表述；
+ * 2) 将散落的退款期限统一收敛为本案默认截止时间「今晚 20:00 前」，杜绝跨通道漂移；
+ * 3) 避免对行政举报/维权作出“必退/保证追回”等确定性收益承诺。
  */
 function sanitizeLegalPrecision(text: string): string {
   return text
     .replace(/逾期(?:将|即|则)?视为放弃抗辩权|视为放弃抗辩权|放弃抗辩权/g, '逾期未退将依法启动 12345 投诉与小额诉讼')
     .replace(/(?:起诉并|一并|同时)?(?:索赔|赔付|追偿)违约金/g, '依法主张按 LPR 计算的逾期资金占用利息')
     .replace(/并赔偿违约金/g, '并依法主张按 LPR 计算的逾期资金占用利息')
-    .replace(/房东举证责任倒置|举证责任倒置/g, '房东须对人为损坏与扣款依据承担举证责任');
+    .replace(/房东举证责任倒置|举证责任倒置/g, '房东须对人为损坏与扣款依据承担举证责任')
+    .replace(/(?:请于|请在|限)?(?:3日内|三日内|3天内|三天内|24小时内|48小时内|今天\s*18[:：]00\s*前|今日\s*18[:：]00\s*前|今晚\s*20点前|今天\s*20[:：]00\s*前)/g, '今晚 20:00 前')
+    .replace(/立即举报可追回多收钱|举报必退|百分百追回|保证退回|肯定能退回/g, '可依法举报并主张退还多收差价（具体以执法核查处理为准）');
 }
 
 /**
- * 30 秒口播一致性校验：杜绝把“房东须举证”误说成“你得拿出维修发票”
+ * 30 秒口播一致性校验：杜绝把“房东须举证”误说成“你得拿出维修发票”，并统一口播承诺边界
  */
 function sanitizeVoiceSummary(text?: string): string | undefined {
   if (!text) return text;
   return text
     .replace(/你(?:得|要|必须|需要)拿出(?:原始)?(?:维修)?发票/g, '房东必须拿出原始维修发票')
     .replace(/你(?:得|要|必须|需要)提供(?:原始)?(?:维修)?发票/g, '房东必须提供原始维修发票')
-    .replace(/房东举证责任倒置|举证责任倒置/g, '谁主张扣款谁举证，房东须出示发票');
+    .replace(/房东举证责任倒置|举证责任倒置/g, '谁主张扣款谁举证，房东须出示发票')
+    .replace(/(?:3日内|三日内|3天内|三天内|24小时内|48小时内|今晚\s*20点前|今天\s*18点前)/g, '今晚 20:00 前')
+    .replace(/立即举报可追回多收钱|举报必退|百分百追回|保证退回|肯定能退回/g, '可依法向 12315 举报并主张退差价，结果以执法处理为准');
 }
 
 /**
@@ -431,9 +438,9 @@ ${precedentsBlock}
   "summary": "不超过150字的实战研判总结：点明金额、房东须承担举证责任，并自然融入上方 2 起同类真实判例的案号与裁判结论（句子完整，严禁截断或误用“举证责任倒置”）",
   "voiceSummary": "不超过110字的30秒口播大白话建议，务必句子完整，且必须说清“房东必须拿出原始维修发票和报价单”（严禁说成“你得拿出维修发票”）",
   "tiers": {
-    "gentle": "第一档温和试探版：礼貌但坚定，明确提及本案争议项（包含 ${bundle.extractedItems.slice(0, 2).join('、')}）与阿拉伯数字金额，要求房东出示原始发票与第三方正规报价单举证",
-    "legal": "第二档法条施压版：严格依据召回法条原文及上方真实公开判例案号与裁判尺度，明确要求按今晚 20:00 截止时间全额退还 ${meta?.depositAmount ?? 3000} 元押金",
-    "ultimatum": "第三档终极通牒版：点明已备好带电子签章的支付宝押金转账回单、12345/12315实名投诉工单与50元小额诉讼，限期原路退还押金；严禁编造合同未约定的违约金或「逾期视为放弃抗辩权」等无法律效力表述，仅依法主张全额退押金、按 LPR 计算的逾期资金占用利息并由败诉方承担 50 元诉讼费"
+    "gentle": "第一档温和试探版：礼貌但坚定，明确提及本案争议项（包含 ${bundle.extractedItems.slice(0, 2).join('、')}）与阿拉伯数字金额，要求房东出示原始发票与第三方正规报价单举证，并约定今晚 20:00 前退还 ${meta?.depositAmount ?? 3000} 元押金",
+    "legal": "第二档法条施压版：严格依据召回法条原文及上方真实公开判例案号与裁判尺度，明确要求今晚 20:00 前全额退还 ${meta?.depositAmount ?? 3000} 元押金",
+    "ultimatum": "第三档终极通牒版：点明已备好带电子签章的支付宝押金转账回单、12345/12315实名投诉工单与50元小额诉讼，限今晚 20:00 前原路全额退还 ${meta?.depositAmount ?? 3000} 元押金；严禁编造合同未约定的违约金或「逾期视为放弃抗辩权」等无法律效力表述，仅依法主张全额退押金、按 LPR 计算的逾期资金占用利息并由败诉方承担 50 元诉讼费"
   }
 }`,
     schema: CounterEnhanceSchema,
@@ -466,7 +473,7 @@ ${precedentsBlock}
     primaryItem !== '退租押金无依据扣款' &&
     !out.tiers.gentle.includes(primaryItem)
   ) {
-    out.tiers.gentle = `房东您好，关于退租提到的「${primaryItem}」等问题，${out.tiers.gentle.replace(/^房东您好[，,：:\s]*/, '')}`;
+    out.tiers.gentle = `房东您好，关于退租提到的「${primaryItem}」等问题，${out.tiers.gentle.replace(/^(?:房东)?您好[，,：:\s]*/, '')}`;
   }
   if (claimedNum && !out.tiers.gentle.includes(String(claimedNum))) {
     out.tiers.gentle = `${out.tiers.gentle.replace(/[。！!]+$/, '')}（您主张扣款 ${claimedNum} 元需凭原始发票与第三方合理报价单据实核算）。`;
@@ -689,8 +696,8 @@ ${precedentsBlock}
 
 请输出 JSON：
 {
-  "answer": "150~360字的大白话精准解答：第一句直截了当回应合法与否，随后结合具体法规条号、适用前提与例外边界（避免绝对化定性），并将上方真实公开判例的案号与对应裁判规则自然融入正反两面论证句中（禁止在句末集中罗列编号）",
-  "voiceSummary": "不超过105字的30秒口播大白话结论，务必完整成句",
+  "answer": "150~340字的大白话精准解答：第一句必须与后文法律定性完全一致（遇到换锁停水电、无故赶人、违规加价、克扣押金等明确违法行为，首句必须以“不合法！”开头，严禁首句误写“合法！”），随后结合具体法规条号、适用前提与例外边界（避免绝对化定性），并将上方真实公开判例的案号与对应裁判规则自然融入正反两面论证句中（禁止在句末集中罗列编号）",
+  "voiceSummary": "不超过105字的30秒口播大白话结论，务必完整成句且首句定性与正文完全一致",
   "actionChecklist": [
     "第1步立刻能做的具体动作（如留证/发书面函/查备案/报警）",
     "第2步具体动作",
@@ -707,7 +714,19 @@ ${precedentsBlock}
   });
 
   if (!res) return null;
-  let answer = res.data.answer;
+  let answer = sanitizeLegalPrecision(res.data.answer.trim());
+  // 确定性方向一致性护栏：彻底阻断“首句误写合法、后文定性违法”的反方向硬错误
+  const bodySaysIllegal =
+    /(违法|不合法|无权|不得|严禁|侵害|侵权|违约|无依据|无效|禁止|非法)/.test(answer) ||
+    /(换锁|停水|停电|断水|断电|赶人|限期搬离|擅自进门|克扣押金|强扣|加收电费)/.test(params.query);
+  if (bodySaysIllegal && /^合法[！!，,。\s]/.test(answer)) {
+    answer = answer.replace(/^合法/, '不合法');
+  }
+  let ragVoice = sanitizeVoiceSummary(res.data.voiceSummary);
+  if (ragVoice && bodySaysIllegal && /^合法[！!，,。\s]/.test(ragVoice)) {
+    ragVoice = ragVoice.replace(/^合法/, '不合法');
+  }
+
   const precList = (params.precedents || []).slice(0, 2);
   const missingPrecs = precList.filter((p) => !hasPrecedentMention(answer, [p]));
   if (missingPrecs.length > 0) {
@@ -716,7 +735,7 @@ ${precedentsBlock}
   }
   return {
     answer,
-    voiceSummary: res.data.voiceSummary,
+    voiceSummary: ragVoice,
     actionChecklist: res.data.actionChecklist,
     modelUsed: res.modelUsed,
     reasoningText: res.reasoningText,
@@ -773,8 +792,8 @@ ${precedentsBlock}
 
 请输出 JSON：
 {
-  "policyNote": "90~165字的大白话定性与举报攻略：明确点出违反哪部法规哪一条、处罚幅度，自然融入上方 2 起真实执法罚单通报作底气，并说明如何凭支付宝生活缴费原单向街道办/12315举报（务必控制在170字内且完整收句）",
-  "voiceSummary": "不超过105字的30秒口播大白话结论，务必完整成句"
+  "policyNote": "90~165字的大白话定性与举报攻略：明确点出违反哪部法规哪一条、处罚幅度，自然融入上方 2 起真实执法罚单通报作底气，并说明如何凭支付宝生活缴费原单向街道办/12315举报并依法主张退还多收差价（切勿承诺保证退回，务必控制在170字内且完整收句）",
+  "voiceSummary": "不超过105字的30秒口播大白话结论，务必完整成句，表述为“可依法举报并主张退差价（以执法核查为准）”，切勿承诺保证追回"
 }`,
     schema: TariffReasonSchema,
     maxTokens: 400,
@@ -786,7 +805,7 @@ ${precedentsBlock}
   });
 
   if (!res) return null;
-  let policyNote = res.data.policyNote.trim();
+  let policyNote = sanitizeLegalPrecision(res.data.policyNote.trim());
   const precList = (params.precedents || []).slice(0, 2);
   const missingPrecs = precList.filter((p) => !hasPrecedentMention(policyNote, [p]));
   if (missingPrecs.length > 0) {
@@ -805,7 +824,7 @@ ${precedentsBlock}
   }
   return {
     policyNote,
-    voiceSummary: res.data.voiceSummary,
+    voiceSummary: sanitizeVoiceSummary(res.data.voiceSummary),
     modelUsed: res.modelUsed,
     reasoningText: res.reasoningText,
   };

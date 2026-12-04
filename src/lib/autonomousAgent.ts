@@ -1084,12 +1084,13 @@ export async function runAutonomousDepositAgent(
     replyText = await runFastHybridPlanner();
   }
 
-  // 同步挂载前置召回的真实法院判例与政府执法罚单（100% 公开案号/政府通报，并已注入上方推理与话术）
+  // 同步挂载前置召回的真实法院判例与政府执法罚单（100% 公开案号/政府通报及官方详情链接，并已注入上方推理与话术）
   if (preMatchedPrecedents.length > 0 && !clarification) {
     precedents = preMatchedPrecedents;
-    if (legalRag) {
-      legalRag.precedents = preMatchedPrecedents;
-    }
+    if (legalRag) legalRag.precedents = preMatchedPrecedents;
+    if (auditBundle) auditBundle.precedents = preMatchedPrecedents;
+    if (counterBundle) counterBundle.precedents = preMatchedPrecedents;
+    if (utilityTariff) utilityTariff.precedents = preMatchedPrecedents;
     const precNames = preMatchedPrecedents
       .map((p) => `${p.caseNumber.split(' · ')[0]}（${p.title.split('（')[0]}）`)
       .join('；');

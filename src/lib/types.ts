@@ -80,6 +80,7 @@ export interface UtilityTariffResult {
   sourceTitle: string;
   sourceUrl: string;
   suggestAlipayUtilityBill: boolean;
+  precedents?: RealPrecedentCase[];
 }
 
 export type StatuteCategory =
@@ -203,6 +204,7 @@ export interface AuditBundle {
   handoverScriptPack: string;
   enterpriseRisk?: EnterpriseRiskResult;
   utilityTariff?: UtilityTariffResult;
+  precedents?: RealPrecedentCase[];
   traces: ToolTraceStep[];
   runtimeMode?: 'live_ai' | 'offline_rules';
   aiModelUsed?: string;
@@ -221,6 +223,7 @@ export interface CounterBundle {
   tiers: CounterTier[];
   statutes: StatuteItem[];
   utilityTariff?: UtilityTariffResult;
+  precedents?: RealPrecedentCase[];
   ticket: DisputeTicketResult;
   suggestedSnapshot: ResumeSnapshot;
   traces: ToolTraceStep[];

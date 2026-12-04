@@ -217,23 +217,23 @@ export function CounterStrategyCard({
           </span>
         </div>
 
-        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="text-xs font-medium text-ink-soft">可主张追回</span>
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-xs font-semibold text-ink">应主张全额退还押金</span>
           <span className="font-serif text-[30px] font-black leading-none tabular-nums text-seal">
-            ¥{safeClaimed.toLocaleString()}
+            ¥{safeDeposit.toLocaleString()}
           </span>
-          <span className="whitespace-nowrap font-mono text-xs tabular-nums text-ink-soft">
-            押金总额 ¥{safeDeposit.toLocaleString()}
+          <span className="whitespace-nowrap font-mono text-xs font-medium tabular-nums text-ink/80">
+            驳回无依据扣款 ¥{safeClaimed.toLocaleString()}
           </span>
         </div>
 
         {/* 4px 平直双色比例尺（GPU scaleX） */}
-        <div className="mt-3">
+        <div className="mt-2.5">
           <div className="flex items-center justify-between font-mono text-[11px]">
-            <span className="tabular-nums text-ink-soft">
-              房东扣款 ¥{safeClaimed.toLocaleString()}（无发票报价）
+            <span className="tabular-nums text-ink/80">
+              争议扣款 ¥{safeClaimed.toLocaleString()}（无原始发票报价）
             </span>
-            <span className="tabular-nums font-medium text-forest">合理参考 ¥0（凭票据实）</span>
+            <span className="tabular-nums font-medium text-forest">自然损耗合理扣减 ¥0（凭票据实）</span>
           </div>
           <div className="mt-1.5 h-1.5 w-full bg-paper-deep">
             <div
@@ -246,16 +246,16 @@ export function CounterStrategyCard({
           </div>
         </div>
 
-        {/* 轻量操作条：微调金额 / 语音播报 / 存案件夹 */}
-        <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs">
+        {/* 轻量操作条：微调金额 / 语音播报 / 存案件夹 / 日历 / 战报（桌面单行不折行） */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11.5px]">
           <button
             type="button"
             onClick={() => setEditingAmounts((v) => !v)}
             aria-expanded={editingAmounts}
-            className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1.5 px-2.5 py-1 font-medium"
+            className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-2 py-1 font-medium"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" />
-            <span>{editingAmounts ? '收起金额调整' : `微调金额 · 截止 ${deadline}`}</span>
+            <span>{editingAmounts ? '收起调整' : `调金额 · ${deadline}`}</span>
           </button>
 
           {voiceSummary30s && onToggleVoice && (
@@ -263,15 +263,15 @@ export function CounterStrategyCard({
               type="button"
               onClick={onToggleVoice}
               aria-label={isSpeaking ? '停止语音播报' : '播报 30 秒语音结论'}
-              className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1.5 px-2.5 py-1 font-medium"
+              className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-2 py-1 font-medium"
             >
               {isSpeaking ? (
                 <>
-                  <VolumeX className="h-3.5 w-3.5 text-seal" aria-hidden="true" /> 停止播报
+                  <VolumeX className="h-3.5 w-3.5 text-seal" aria-hidden="true" /> 停止
                 </>
               ) : (
                 <>
-                  <Volume2 className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" /> 30 秒语音
+                  <Volume2 className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" /> 30秒语音
                 </>
               )}
             </button>
@@ -280,10 +280,10 @@ export function CounterStrategyCard({
           <button
             type="button"
             onClick={onSaveSnapshot}
-            className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1 px-2.5 py-1 font-medium text-ink-soft"
+            className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-2 py-1 font-medium text-ink"
           >
             <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            存入案件夹
+            存案件夹
           </button>
 
           <button
@@ -299,15 +299,15 @@ export function CounterStrategyCard({
               setCopiedKey('ics');
               setTimeout(() => setCopiedKey(null), 2000);
             }}
-            className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1 px-2.5 py-1 font-medium text-ink"
+            className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-2 py-1 font-medium text-ink"
           >
             {copiedKey === 'ics' ? (
               <>
-                <Check className="h-3.5 w-3.5 text-forest" aria-hidden="true" /> 已导出 .ics 日历
+                <Check className="h-3.5 w-3.5 text-forest" aria-hidden="true" /> 已存日历
               </>
             ) : (
               <>
-                <CalendarPlus className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" /> 24h 日历提醒
+                <CalendarPlus className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" /> 24h提醒
               </>
             )}
           </button>
@@ -316,10 +316,10 @@ export function CounterStrategyCard({
             <button
               type="button"
               onClick={() => onOpenShareCard(safeDeposit, safeClaimed)}
-              className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1 px-2.5 py-1 font-semibold text-persimmon-deep"
+              className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-2 py-1 font-semibold text-persimmon-deep"
             >
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-              分享战报图
+              分享战报
             </button>
           )}
         </div>
