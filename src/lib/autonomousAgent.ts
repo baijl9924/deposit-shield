@@ -9,6 +9,7 @@ import {
   CounterBundle,
   LegalRagResult,
   OcrLineBox,
+  RealPrecedentCase,
   RoleplayResult,
   StatuteItem,
   ThoughtNote,
@@ -23,6 +24,7 @@ import {
 import { lookupLocalUtilityTariff, SUPPORTED_CITIES } from './tools/utilityTariff';
 import { retrieveHousingStatute } from './tools/statuteDiff';
 import { getCorpusMetadata, searchHousingLawsBM25 } from './rag/lawBm25';
+import { retrieveRealPrecedents } from '@/data/realPrecedents';
 import {
   enhanceAuditWithQwen,
   enhanceCounterWithQwen,
@@ -178,6 +180,7 @@ export async function runAutonomousDepositAgent(
   let roleplayResult: RoleplayResult | undefined;
   let utilityTariff: UtilityTariffResult | undefined;
   let statutes: StatuteItem[] | undefined;
+  let precedents: RealPrecedentCase[] | undefined;
   let legalRag: LegalRagResult | undefined;
   let clarification: ClarificationPrompt | undefined;
   let liveModelUsed: string | undefined;
@@ -1007,6 +1010,26 @@ export async function runAutonomousDepositAgent(
     replyText = await runFastHybridPlanner();
   }
 
+  // 同步检索匹配的真实法院判例与政府执法罚单（100% 公开案号/政府通报，零虚构）
+  const matchedPrecedents = retrieveRealPrecedents(combinedText, {
+    city: inferredCity || undefined,
+    topK: 2,
+  });
+  if (matchedPrecedents.length > 0 && !clarification) {
+    precedents = matchedPrecedents;
+    if (legalRag) {
+      legalRag.precedents = matchedPrecedents;
+    }
+    const precNames = matchedPrecedents
+      .map((p) => `${p.caseNumber.split(' · ')[0]}（${p.title.split('（')[0]}）`)
+      .join('；');
+    emitNote({
+      phase: 'verify',
+      title: `匹配到 ${matchedPrecedents.length} 起同类真实判例 / 官方罚单`,
+      detail: `${precNames}，已附在下方供维权与谈判直接援引。`,
+    });
+  }
+
   const rawVoice =
     auditBundle?.voiceSummary ||
     counterBundle?.voiceSummary ||
@@ -1026,6 +1049,7 @@ export async function runAutonomousDepositAgent(
     roleplayResult,
     utilityTariff,
     statutes,
+    precedents,
     legalRag,
     alipayTrustCards,
     clarification,

@@ -31,7 +31,10 @@ import {
 import { SUPPORTED_CITIES } from '@/lib/tools/utilityTariff';
 import { LAW_CORPUS_META } from '@/lib/rag/corpusMeta';
 import { ALL_REPAIR_ANCHORS } from '@/lib/tools/repairAnchor';
+import { REAL_PRECEDENT_CASES } from '@/data/realPrecedents';
 import {
+  EVIDENCE_SAMPLES,
+  EvidenceSamplePreset,
   SAMPLE_CONTRACT_OCR_LINES,
   SAMPLE_CONTRACT_TEXT,
   SAMPLE_DISPUTE_CONTEXT,
@@ -47,6 +50,7 @@ import { RiskAuditCard } from '@/components/a2ui/RiskAuditCard';
 import { CounterStrategyCard } from '@/components/a2ui/CounterStrategyCard';
 import { AlipayTrustCard } from '@/components/a2ui/AlipayTrustCard';
 import { LegalRagCard } from '@/components/a2ui/LegalRagCard';
+import { RealPrecedentList } from '@/components/a2ui/RealPrecedentList';
 import { StatuteRegistryPanel } from '@/components/a2ui/StatuteRegistryPanel';
 import { CaseArchivePanel } from '@/components/a2ui/CaseArchivePanel';
 
@@ -405,11 +409,13 @@ export function AgentWorkspace() {
   const [alipayBanner, setAlipayBanner] = useState<string | null>(null);
   const [expandedTariffStatuteId, setExpandedTariffStatuteId] = useState<string | null>(null);
 
-  // 本地隐私打码态
+  // 本地隐私打码态（支持 4 套实拍样本切换）
   const [rawImageForRedact, setRawImageForRedact] = useState<string | null>(null);
+  const [activeSamplePreset, setActiveSamplePreset] = useState<EvidenceSamplePreset | null>(null);
   const [pendingRedactedImg, setPendingRedactedImg] = useState<string | null>(null);
   const [pendingSampleOcr, setPendingSampleOcr] = useState<OcrLineBox[] | undefined>(undefined);
   const [pendingContractText, setPendingContractText] = useState<string | undefined>(undefined);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; caption: string } | null>(null);
 
   // 案件夹与取证清单
   const [snapshotOpen, setSnapshotOpen] = useState(false);
@@ -512,6 +518,7 @@ export function AgentWorkspace() {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
+        setActiveSamplePreset(null);
         setRawImageForRedact(reader.result);
         setPageMode('home');
       }
@@ -520,12 +527,19 @@ export function AgentWorkspace() {
     e.target.value = '';
   };
 
-  const openSampleRedactor = () => {
-    setPendingSampleOcr(SAMPLE_CONTRACT_OCR_LINES);
-    setPendingContractText(SAMPLE_CONTRACT_TEXT);
-    setCity('杭州');
+  const applySamplePreset = (preset: EvidenceSamplePreset) => {
+    setActiveSamplePreset(preset);
+    setPendingSampleOcr(preset.ocrLines);
+    setPendingContractText(preset.contractText);
+    setCity(preset.city);
+    setPromptInput(preset.prompt);
     setPageMode('home');
-    setRawImageForRedact('/samples/sample-contract.jpg');
+    setRawImageForRedact(preset.imageUrl);
+  };
+
+  const openSampleRedactor = (sampleId: EvidenceSamplePreset['id'] = 'contract') => {
+    const target = EVIDENCE_SAMPLES.find((s) => s.id === sampleId) || EVIDENCE_SAMPLES[0];
+    applySamplePreset(target);
   };
 
   const resetToHome = useCallback(() => {
@@ -935,11 +949,11 @@ export function AgentWorkspace() {
                 </h1>
                 <span className="font-mono text-[11px] text-ink-soft">
                   {LAW_CORPUS_META.totalLaws} 部法典 {LAW_CORPUS_META.totalArticles} 条原文 ·{' '}
-                  {ALL_REPAIR_ANCHORS.length} 类维修市价 · {SUPPORTED_CITIES.length} 城水电标准
+                  {REAL_PRECEDENT_CASES.length} 起真实判例与罚单 · {ALL_REPAIR_ANCHORS.length} 类市价
                 </span>
               </div>
               <p className="mt-1 text-xs text-ink-soft">
-                全量条文切片自国家法律法规数据库同步开源库（含 2025 国务院 812 号令、民法典、最高法司法解释及京沪深广蓉汉郑西地方条例），AI 回答均实时 BM25 检索精读原文。
+                全量条文切片自国家法律法规数据库同步开源库，叠加最高法「人民法院案例库」公开案号与深圳/广州政府水电执法罚单通报，AI 回答均实时检索原文与判例。
               </p>
             </div>
             <StatuteRegistryPanel
@@ -979,17 +993,33 @@ export function AgentWorkspace() {
           </div>
         )}
 
-        {/* 视图 3：本地涂黑隐私编辑器 */}
+        {/* 视图 3：本地涂黑隐私编辑器（支持 4 套实拍样本切换） */}
         {pageMode === 'home' && rawImageForRedact && (
           <div className="mx-auto max-w-[760px] px-4 py-6 sm:px-6">
             <AutoRedactor
               imageSrc={rawImageForRedact}
+              initialMask={activeSamplePreset?.defaultMask}
+              sampleOptions={
+                activeSamplePreset
+                  ? EVIDENCE_SAMPLES.map((s) => ({
+                      id: s.id,
+                      label: s.shortLabel,
+                      active: s.id === activeSamplePreset.id,
+                    }))
+                  : undefined
+              }
+              onSelectSample={(id) => {
+                const next = EVIDENCE_SAMPLES.find((s) => s.id === id);
+                if (next) applySamplePreset(next);
+              }}
               onConfirm={(redacted) => {
                 setPendingRedactedImg(redacted);
                 setRawImageForRedact(null);
+                setActiveSamplePreset(null);
               }}
               onCancel={() => {
                 setRawImageForRedact(null);
+                setActiveSamplePreset(null);
                 setPendingSampleOcr(undefined);
                 setPendingContractText(undefined);
               }}
@@ -1011,7 +1041,8 @@ export function AgentWorkspace() {
                   ·
                 </span>
                 <span className="truncate font-mono text-ink-soft">
-                  {LAW_CORPUS_META.totalLaws} 部真法典 {LAW_CORPUS_META.totalArticles} 条原文
+                  {LAW_CORPUS_META.totalLaws} 部真法典 {LAW_CORPUS_META.totalArticles} 条 ·{' '}
+                  {REAL_PRECEDENT_CASES.length} 起真实判例与罚单
                 </span>
               </div>
 
@@ -1095,10 +1126,10 @@ export function AgentWorkspace() {
                   </button>
                   <button
                     type="button"
-                    onClick={openSampleRedactor}
+                    onClick={() => openSampleRedactor('contract')}
                     className="ds-btn-paper inline-flex h-9 items-center justify-center px-3 text-xs font-medium text-ink-soft"
                   >
-                    示例合同试打码
+                    4 套实拍样本试打码
                   </button>
                 </div>
 
@@ -1151,10 +1182,15 @@ export function AgentWorkspace() {
               </div>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                {/* 案例 1：退租提灯定损反杀 */}
+                {/* 案例 1：退租提灯定损反杀（附真实微信扣款聊天截图） */}
                 <button
                   type="button"
-                  onClick={() => sendMessage(SAMPLE_DISPUTE_CONTEXT, { explicitCity: '杭州' })}
+                  onClick={() =>
+                    sendMessage(SAMPLE_DISPUTE_CONTEXT, {
+                      explicitCity: '杭州',
+                      imageUrl: '/samples/sample-chat-deduction.jpg',
+                    })
+                  }
                   className="ds-case-card flex flex-col justify-between border border-line-strong bg-card p-4 text-left sm:p-5"
                 >
                   <div>
@@ -1168,7 +1204,7 @@ export function AgentWorkspace() {
                             退租押金反杀
                           </div>
                           <div className="font-mono text-[11px] text-ink-soft">
-                            杭州拱墅朝晖 · 押金 ¥3,000
+                            杭州拱墅朝晖 · 附微信扣款截图
                           </div>
                         </div>
                       </div>
@@ -1181,17 +1217,17 @@ export function AgentWorkspace() {
                       “墙面发黄、空调滤网积灰，不给发票硬扣 ¥2,200”
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
-                      拆穿把自然损耗算成全屋翻新的套路，按 12 类维修市价与 812 号令第 10 条，直接出可调金额三档话术与 12345 工单。
+                      拆穿把自然损耗算成全屋翻新的套路，按 12 类维修市价、812 号令第 10 条与真实法院判例，直接出三档话术与 12345 工单。
                     </p>
                   </div>
 
                   <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-persimmon-deep">
-                    <span className="truncate">三档话术 · 12345 工单 · 模拟对线</span>
+                    <span className="truncate">微信凭证 · 自然损耗判例 · 三档话术</span>
                     <ChevronRight className="ds-case-arrow h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
                   </div>
                 </button>
 
-                {/* 案例 2：签前 3 分钟合同排雷 */}
+                {/* 案例 2：签前 3 分钟合同排雷（附 A4 纸质合同实拍原图红框） */}
                 <button
                   type="button"
                   onClick={() =>
@@ -1218,7 +1254,7 @@ export function AgentWorkspace() {
                             签前合同排雷
                           </div>
                           <div className="font-mono text-[11px] text-ink-soft">
-                            杭州二房东公寓 · 附原图红框
+                            杭州二房东公寓 · 附合同实拍红框
                           </div>
                         </div>
                       </div>
@@ -1231,24 +1267,28 @@ export function AgentWorkspace() {
                       “押二付三 + 1.5 元电费，提前退租押金全没收”
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
-                      在合同原图精准画红框、查二房东长收短付资金爆雷风险，并自动写好可直接抄在合同末页的《补充协议》。
+                      在实拍合同原图精准画 4 处红框、对照杭州长收短付爆雷判例预警资金风险，并自动写好手写《补充协议》。
                     </p>
                   </div>
 
                   <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-persimmon-deep">
-                    <span className="truncate">原图红框标坑 · 查长收短付 · 《补充协议》</span>
+                    <span className="truncate">合同红框 · 长收短付判例 · 《补充协议》</span>
                     <ChevronRight className="ds-case-arrow h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
                   </div>
                 </button>
 
-                {/* 案例 3：深圳城中村黑水电核查 */}
+                {/* 案例 3：深圳城中村黑水电核查（附手写水电收据实拍） */}
                 <button
                   type="button"
                   onClick={() => {
                     setCity('深圳');
-                    sendMessage('深圳城中村电费收 1.5 元/度、水费 9 元/吨，这算违法吗？', {
-                      explicitCity: '深圳',
-                    });
+                    sendMessage(
+                      '深圳城中村电费收 1.5 元/度、水费 9 元/吨，这是房东开的手写水电收据，这算违法吗？',
+                      {
+                        explicitCity: '深圳',
+                        imageUrl: '/samples/sample-sz-utility-bill.jpg',
+                      }
+                    );
                   }}
                   className="ds-case-card flex flex-col justify-between border border-line-strong bg-card p-4 text-left sm:p-5"
                 >
@@ -1263,7 +1303,7 @@ export function AgentWorkspace() {
                             黑水电加价核查
                           </div>
                           <div className="font-mono text-[11px] text-ink-soft">
-                            深圳城中村 · 25 城发改委价
+                            深圳龙华大浪 · 附手写水电收据
                           </div>
                         </div>
                       </div>
@@ -1276,22 +1316,25 @@ export function AgentWorkspace() {
                       “城中村电费 1.5 元/度、水费 9 元/吨违法吗？”
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
-                      瞬时算清一年多交的冤枉钱，调出《深圳经济特区水电价规定》逾期最高罚 20 万原文，直连支付宝生活缴费核账。
+                      算清一年多交的冤枉钱，调出《深圳水电价规定》最高罚 20 万原文与龙华区大浪街道 2026 年实罚 2,000 元官方通报。
                     </p>
                   </div>
 
                   <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-persimmon-deep">
-                    <span className="truncate">发改委价差 · 深圳罚则原文 · 12315 举报</span>
+                    <span className="truncate">收据凭证 · 深圳实罚通报 · 12315 举报</span>
                     <ChevronRight className="ds-case-arrow h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
                   </div>
                 </button>
 
-                {/* 案例 4：511 条法典 BM25 精读（卖房赶人 + 威胁换锁） */}
+                {/* 案例 4：511 条法典 BM25 精读（附贴门《限期搬离通知》实拍） */}
                 <button
                   type="button"
                   onClick={() =>
                     sendMessage(
-                      '租期还剩 7 个月，房东把房子卖了，新买家让我下周必须搬走，还说不搬就换锁合法吗？'
+                      '租期还剩 7 个月，房东把房子卖了，新买家在我家防盗门贴了《限期搬离通知》让我下周必须搬走，还说不搬就换锁停水电，这合法吗？',
+                      {
+                        imageUrl: '/samples/sample-evict-notice.jpg',
+                      }
                     )
                   }
                   className="ds-case-card flex flex-col justify-between border border-line-strong bg-card p-4 text-left sm:p-5"
@@ -1307,25 +1350,25 @@ export function AgentWorkspace() {
                             511 条法典精读
                           </div>
                           <div className="font-mono text-[11px] text-ink-soft">
-                            买卖不破租赁 · 防暴力换锁
+                            买卖不破租赁 · 附门上搬离通知
                           </div>
                         </div>
                       </div>
                       <span className="shrink-0 border border-forest bg-forest-wash px-1.5 py-0.5 font-mono text-[10px] font-bold text-forest">
-                        BM25 真原文
+                        案例库真判例
                       </span>
                     </div>
 
                     <div className="mt-3 font-serif text-[15.5px] font-bold leading-snug text-ink">
-                      “租期还剩 7 个月，房东卖房让下周搬、不搬就换锁”
+                      “租期还剩 7 个月，新买家贴门让下周搬、不搬就换锁”
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
-                      从 18 部国家与地方租房法典实时 BM25 检索，逐条展示《民法典》第 725 条与 812 号令第 12 条原文及留证报警步骤。
+                      检索 511 条法典原文与最高法「人民法院案例库」入库参考案例，逐条拆解《民法典》第 725 条、例外边界与 3 步防换锁留证。
                     </p>
                   </div>
 
                   <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-forest">
-                    <span className="truncate">查 511 条原文 · 3 步防换锁 · 一键转话术</span>
+                    <span className="truncate">搬离通知实拍 · 案例库编号 · 防换锁步骤</span>
                     <ChevronRight className="ds-case-arrow h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
                   </div>
                 </button>
@@ -1347,8 +1390,8 @@ export function AgentWorkspace() {
                   onClick={() => setPageMode('statutes')}
                   className="font-semibold text-ink underline underline-offset-4 hover:text-persimmon-deep"
                 >
-                  查全部 {LAW_CORPUS_META.totalLaws} 部法典 {LAW_CORPUS_META.totalArticles} 条原文与{' '}
-                  {ALL_REPAIR_ANCHORS.length} 类市价
+                  查全部 {LAW_CORPUS_META.totalArticles} 条原文 · {REAL_PRECEDENT_CASES.length}{' '}
+                  起真实判例与罚单
                 </button>
                 <span className="text-ink-faint">·</span>
                 <button
@@ -1381,14 +1424,30 @@ export function AgentWorkspace() {
                       </span>{' '}
                       <span className="leading-relaxed">{msg.text}</span>
                       {msg.imagePreview && (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={msg.imagePreview}
-                          alt="已本地涂黑的上传图片"
-                          width={120}
-                          height={80}
-                          className="mt-2 max-h-24 border border-line-strong object-cover"
-                        />
+                        <div className="mt-2.5 flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLightboxImage({
+                                url: msg.imagePreview!,
+                                caption: '本案凭证原图（可随时在首页试打码体验本地脱敏）',
+                              })
+                            }
+                            className="group relative inline-flex items-center gap-2 border border-line-strong bg-card p-1 text-left hover:border-persimmon"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={msg.imagePreview}
+                              alt="本案凭证图片"
+                              width={84}
+                              height={64}
+                              className="h-16 w-20 object-cover"
+                            />
+                            <span className="pr-2 font-mono text-[11px] font-medium text-persimmon-deep underline underline-offset-2">
+                              点开查看大图凭证
+                            </span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   );
@@ -1710,6 +1769,10 @@ export function AgentWorkspace() {
                       />
                     )}
 
+                    {res?.precedents && res.precedents.length > 0 && (
+                      <RealPrecedentList precedents={res.precedents} />
+                    )}
+
                     {showStandaloneRoleplay && res?.roleplayResult && (
                       <section
                         aria-label="模拟房东对线"
@@ -1908,6 +1971,42 @@ export function AgentWorkspace() {
         onClose={() => setSnapshotOpen(false)}
         onRestore={handleRestoreSnapshot}
       />
+
+      {/* 凭证原图全屏预览框 */}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="凭证原图预览"
+          onClick={() => setLightboxImage(null)}
+          className="ds-fade-in fixed inset-0 z-50 flex items-center justify-center bg-ink/75 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="ds-enter flex max-h-[90dvh] w-full max-w-[720px] flex-col border border-line-strong bg-card"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-dashed border-line-strong px-4 py-2.5 text-xs">
+              <span className="truncate font-serif font-bold text-ink">{lightboxImage.caption}</span>
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                className="ds-btn-paper inline-flex h-7 items-center gap-1 px-2 text-xs font-semibold"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                关闭
+              </button>
+            </div>
+            <div className="overflow-auto bg-paper p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={lightboxImage.url}
+                alt={lightboxImage.caption}
+                className="mx-auto max-h-[75dvh] w-auto border border-line-strong object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

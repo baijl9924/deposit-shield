@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, Search, X } from 'lucide-react';
 import { ALL_REPAIR_ANCHORS } from '@/lib/tools/repairAnchor';
 import { LAW_CORPUS_META } from '@/lib/rag/corpusMeta';
+import { PRECEDENT_CATEGORIES, REAL_PRECEDENT_CASES } from '@/data/realPrecedents';
 import { StatuteCategory, StatuteItem } from '@/lib/types';
 
 interface LawMetaSummary {
@@ -38,7 +39,7 @@ interface StatuteRegistryPanelProps {
   onJumpToTariff: () => void;
 }
 
-type RegistrySubTab = 'statutes' | 'laws' | 'repairs';
+type RegistrySubTab = 'statutes' | 'precedents' | 'laws' | 'repairs';
 
 const PAGE_SIZE = 25;
 
@@ -48,6 +49,7 @@ export function StatuteRegistryPanel({
 }: StatuteRegistryPanelProps) {
   const [subTab, setSubTab] = useState<RegistrySubTab>('statutes');
   const [selectedCategory, setSelectedCategory] = useState<'全部' | StatuteCategory>('全部');
+  const [selectedPrecedentCat, setSelectedPrecedentCat] = useState<string>('全部');
   const [selectedCityScope, setSelectedCityScope] = useState<string>('全部');
   const [selectedLawId, setSelectedLawId] = useState<string>('');
   const [keyword, setKeyword] = useState('');
@@ -124,6 +126,22 @@ export function StatuteRegistryPanel({
     );
   }, [keyword]);
 
+  const filteredPrecedents = React.useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    return REAL_PRECEDENT_CASES.filter((p) => {
+      if (selectedPrecedentCat !== '全部' && p.category !== selectedPrecedentCat) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.caseNumber.toLowerCase().includes(q) ||
+        p.authority.toLowerCase().includes(q) ||
+        p.factsSummary.toLowerCase().includes(q) ||
+        p.rulingSummary.toLowerCase().includes(q) ||
+        p.cityScope.toLowerCase().includes(q)
+      );
+    });
+  }, [keyword, selectedPrecedentCat]);
+
   const handleCite = (st: StatuteItem) => {
     onAskWithStatute(
       `请结合${st.lawName}${st.article}帮我分析这个租房纠纷并起草可直接发给房东的话术：`
@@ -146,6 +164,18 @@ export function StatuteRegistryPanel({
           >
             核验法规原文
             <span className="ml-1.5 font-mono text-[11px]">{totalArticles}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('precedents')}
+            className={`ds-pressable min-h-[38px] border px-3.5 text-xs font-bold tracking-wide ${
+              subTab === 'precedents'
+                ? 'border-ink bg-ink text-card'
+                : 'border-line-strong bg-card text-ink-soft'
+            }`}
+          >
+            真实判例与罚单
+            <span className="ml-1.5 font-mono text-[11px]">{REAL_PRECEDENT_CASES.length}</span>
           </button>
           <button
             type="button"
@@ -449,7 +479,113 @@ export function StatuteRegistryPanel({
         </div>
       )}
 
-      {/* 子页 2：18 部收录法典全目录 */}
+      {/* 子页 2：12 起真实公开判例与政府执法罚单 */}
+      {subTab === 'precedents' && (
+        <div className="ds-fade-in mt-4">
+          <div className="flex flex-wrap items-center gap-1.5 pb-4">
+            <button
+              type="button"
+              onClick={() => setSelectedPrecedentCat('全部')}
+              className={`ds-pressable border px-2.5 py-1 text-xs font-medium ${
+                selectedPrecedentCat === '全部'
+                  ? 'border-persimmon bg-persimmon text-white'
+                  : 'border-line-strong bg-card text-ink-soft'
+              }`}
+            >
+              全部类型 ({REAL_PRECEDENT_CASES.length})
+            </button>
+            {PRECEDENT_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedPrecedentCat(cat)}
+                className={`ds-pressable border px-2.5 py-1 text-xs font-medium ${
+                  selectedPrecedentCat === cat
+                    ? 'border-persimmon bg-persimmon text-white'
+                    : 'border-line-strong bg-card text-ink-soft'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div className="divide-y divide-dotted divide-line-strong border border-line-strong bg-card">
+            {filteredPrecedents.map((item) => (
+              <div key={item.id} className="p-4 text-xs sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                          item.kind === 'enforcement_fine'
+                            ? 'border-seal bg-persimmon-wash text-seal'
+                            : 'border-forest bg-forest-wash text-forest'
+                        }`}
+                      >
+                        {item.kind === 'enforcement_fine' ? '政府实罚通报' : '真实法院判例'}
+                      </span>
+                      <span className="border border-line-strong bg-paper px-1.5 py-0.5 font-mono text-[10px] text-ink-soft">
+                        {item.category}
+                      </span>
+                      <span className="font-mono text-[11px] text-ink-soft">{item.cityScope}</span>
+                      <span className="font-mono text-[11px] text-ink-faint">{item.dateLabel}</span>
+                    </div>
+                    <h3 className="mt-2 font-serif text-[15px] font-bold leading-snug text-ink">
+                      {item.title}
+                    </h3>
+                    <div className="mt-1 font-mono text-[11px] font-semibold text-persimmon-deep">
+                      {item.caseNumber} · {item.authority}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <a
+                      href={item.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-0.5 font-mono text-[11px] font-medium text-forest underline underline-offset-2"
+                    >
+                      {item.sourceLabel} <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onAskWithStatute(
+                          `我遇到了类似「${item.title.split('（')[0]}」的情况（参考 ${item.caseNumber}），请帮我分析怎么维护自己的权益并起草沟通话术：`
+                        )
+                      }
+                      className="ds-btn-paper px-2.5 py-1 text-[11px] font-semibold text-persimmon-deep"
+                    >
+                      套用问 AI
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-3 space-y-1.5 border border-dashed border-line-strong bg-paper p-3 leading-relaxed">
+                  <div>
+                    <strong className="font-semibold text-ink">真实案情：</strong>
+                    <span className="text-ink-soft">{item.factsSummary}</span>
+                  </div>
+                  <div>
+                    <strong className="font-semibold text-ink">裁判/处罚结果：</strong>
+                    <span className="text-ink">{item.rulingSummary}</span>
+                  </div>
+                  <div className="pt-1 text-persimmon-deep">
+                    <strong className="font-semibold">租客维权启发：</strong>
+                    {item.keyTakeaway}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <p className="mt-4 font-mono text-[11px] leading-relaxed text-ink-soft">
+            真实性承诺：全部 {REAL_PRECEDENT_CASES.length} 起案例均源自最高人民法院「人民法院案例库」公开入库编号、各地公开裁判文书及深圳/广州政府官网行政处罚通报，零虚构案号，仅作同类纠纷维权参考。
+          </p>
+        </div>
+      )}
+
+      {/* 子页 3：18 部收录法典全目录 */}
       {subTab === 'laws' && (
         <div className="mt-4">
           <div className="border border-line-strong bg-card">

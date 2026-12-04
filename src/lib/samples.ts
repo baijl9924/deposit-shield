@@ -53,3 +53,57 @@ export const SAMPLE_CONTRACT_OCR_LINES: OcrLineBox[] = [
 
 export const SAMPLE_DISPUTE_CONTEXT =
   '我在杭州朝晖租了一年民宅，押金 3000 元。今天退租交房我已经打扫干净了，房东拿强光手电照墙说“墙面发黄、空调滤网积灰，还要算折旧”，硬要扣我 2200 元押金，还不肯出示发票和维修报价单！平时电费也一直按 1.5 元/度收我。';
+
+export interface EvidenceSamplePreset {
+  id: 'contract' | 'chat' | 'utility_bill' | 'evict_notice';
+  shortLabel: string;
+  title: string;
+  city: string;
+  imageUrl: string;
+  prompt: string;
+  contractText?: string;
+  ocrLines?: OcrLineBox[];
+  defaultMask: { x: number; y: number; w: number; h: number; label: string };
+}
+
+export const EVIDENCE_SAMPLES: EvidenceSamplePreset[] = [
+  {
+    id: 'contract',
+    shortLabel: 'A4 租房合同',
+    title: '杭州二房东“押二付三”纸质合同实拍',
+    city: '杭州',
+    imageUrl: '/samples/sample-contract.jpg',
+    prompt:
+      '刚看中杭州朝晖一套房，帮我审一下这份合同，查查甲方公司风险和水电加价，顺便整理支付宝电子回单证据清单，再带我练一轮怎么跟房东谈。',
+    contractText: SAMPLE_CONTRACT_TEXT,
+    ocrLines: SAMPLE_CONTRACT_OCR_LINES,
+    defaultMask: { x: 0.1, y: 0.15, w: 0.805, h: 0.12, label: '已遮盖抬头隐私区（身份证 / 手机 / 门牌）' },
+  },
+  {
+    id: 'chat',
+    shortLabel: '微信扣款截图',
+    title: '退租遇“提灯定损”强扣 ¥2,200 微信记录',
+    city: '杭州',
+    imageUrl: '/samples/sample-chat-deduction.jpg',
+    prompt: SAMPLE_DISPUTE_CONTEXT,
+    defaultMask: { x: 0.22, y: 0.065, w: 0.56, h: 0.055, label: '已遮盖房东微信备注与门牌' },
+  },
+  {
+    id: 'utility_bill',
+    shortLabel: '深圳水电收据',
+    title: '深圳龙华大浪城中村手写水电收据实拍',
+    city: '深圳',
+    imageUrl: '/samples/sample-sz-utility-bill.jpg',
+    prompt: '深圳城中村电费收 1.5 元/度、水费 9 元/吨，这是房东开的手写水电收据，这算违法吗？',
+    defaultMask: { x: 0.4, y: 0.175, w: 0.29, h: 0.065, label: '已遮盖租户姓名手机号' },
+  },
+  {
+    id: 'evict_notice',
+    shortLabel: '门上搬离通知',
+    title: '新买家贴门上的《限期搬离通知》实拍',
+    city: '',
+    imageUrl: '/samples/sample-evict-notice.jpg',
+    prompt: '租期还剩 7 个月，房东把房子卖了，新买家在我家防盗门贴了《限期搬离通知》让我下周必须搬走，还说不搬就换锁停水电，这合法吗？',
+    defaultMask: { x: 0.53, y: 0.72, w: 0.34, h: 0.065, label: '已遮盖手机号' },
+  },
+];

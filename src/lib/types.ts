@@ -278,6 +278,30 @@ export interface AlipayTrustCardData {
   cancelLabel: string;
 }
 
+export interface RealPrecedentCase {
+  id: string;
+  kind: 'court_case' | 'enforcement_fine';
+  category:
+    | '押金与自然损耗'
+    | '水电加价罚单'
+    | '买卖不破租赁'
+    | '擅自进门与逼迁'
+    | '二房东与长收短付'
+    | '甲醛与安全解约';
+  title: string;
+  caseNumber: string;
+  authority: string;
+  cityScope: string;
+  dateLabel: string;
+  factsSummary: string;
+  rulingSummary: string;
+  keyTakeaway: string;
+  relatedStatutes: string[];
+  keywords: string[];
+  sourceLabel: string;
+  sourceUrl: string;
+}
+
 export interface LegalRagResult {
   query: string;
   city?: string;
@@ -286,6 +310,7 @@ export interface LegalRagResult {
   answer: string;
   actionChecklist: string[];
   statutes: StatuteItem[];
+  precedents?: RealPrecedentCase[];
   aiGrounded: boolean;
 }
 
@@ -307,6 +332,7 @@ export interface AutonomousAgentResult {
   roleplayResult?: RoleplayResult;
   utilityTariff?: UtilityTariffResult;
   statutes?: StatuteItem[];
+  precedents?: RealPrecedentCase[];
   legalRag?: LegalRagResult;
   alipayTrustCards: AlipayTrustCardData[];
   clarification?: ClarificationPrompt;

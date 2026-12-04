@@ -13,25 +13,45 @@ interface MaskRect {
 
 interface AutoRedactorProps {
   imageSrc: string;
+  initialMask?: MaskRect;
+  sampleOptions?: Array<{ id: string; label: string; active: boolean }>;
+  onSelectSample?: (id: string) => void;
   onConfirm: (redactedDataUrl: string) => void;
   onCancel?: () => void;
 }
+
+const DEFAULT_CONTRACT_MASK: MaskRect = {
+  x: 0.1,
+  y: 0.15,
+  w: 0.805,
+  h: 0.12,
+  label: '已遮盖抬头隐私区（身份证 / 手机 / 门牌）',
+};
 
 /**
  * 本地浏览器隐私涂黑工具（Persimmon Edition · 120Hz 零重排拖拽）
  * 画布尺寸仅初始化一次；手指拖拽期间通过 ref 直接驱动 GPU 叠加层，松手后单次重绘并压缩至 <300KB。
  */
-export function AutoRedactor({ imageSrc, onConfirm, onCancel }: AutoRedactorProps) {
+export function AutoRedactor({
+  imageSrc,
+  initialMask,
+  sampleOptions,
+  onSelectSample,
+  onConfirm,
+  onCancel,
+}: AutoRedactorProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const drawingRef = useRef<MaskRect | null>(null);
   const liveOverlayRef = useRef<HTMLDivElement | null>(null);
 
-  const [masks, setMasks] = useState<MaskRect[]>([
-    { x: 0.1, y: 0.15, w: 0.805, h: 0.12, label: '已遮盖抬头隐私区（身份证 / 手机 / 门牌）' },
-  ]);
+  const [masks, setMasks] = useState<MaskRect[]>([initialMask || DEFAULT_CONTRACT_MASK]);
   const [loaded, setLoaded] = useState(false);
   const [estimatedKb, setEstimatedKb] = useState<number | null>(null);
+
+  useEffect(() => {
+    setMasks([initialMask || DEFAULT_CONTRACT_MASK]);
+  }, [imageSrc, initialMask]);
 
   useEffect(() => {
     setLoaded(false);
@@ -175,8 +195,32 @@ export function AutoRedactor({ imageSrc, onConfirm, onCancel }: AutoRedactorProp
       </div>
 
       <div className="px-4 py-3.5">
+        {sampleOptions && sampleOptions.length > 0 && onSelectSample && (
+          <div className="mb-3 border-b border-dotted border-line-strong pb-3">
+            <div className="mb-1.5 font-mono text-[10.5px] font-semibold text-ink-soft">
+              切换 4 套实拍租房凭证样本体验本地隐私涂黑：
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {sampleOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onSelectSample(opt.id)}
+                  className={`ds-pressable border px-2.5 py-1 text-xs font-medium ${
+                    opt.active
+                      ? 'border-ink bg-ink text-card font-bold'
+                      : 'border-line-strong bg-paper text-ink-soft'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <p className="text-xs leading-relaxed text-ink-soft">
-          已默认遮住合同抬头，也可以用手指或鼠标在图上拖动补涂身份证号、手机号和门牌号。
+          已默认遮住关键隐私区域，也可以用手指或鼠标在图上拖动补涂身份证号、手机号和门牌号。
         </p>
 
         <div className="relative mt-3 border border-line-strong bg-paper">
