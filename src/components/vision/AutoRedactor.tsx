@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { EyeOff, RotateCcw, ShieldCheck, Eraser, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { EyeOff, RotateCcw, Eraser, Trash2 } from 'lucide-react';
 
 interface MaskRect {
   x: number;
@@ -18,63 +18,61 @@ interface AutoRedactorProps {
 }
 
 /**
- * 端侧零依赖轻量隐私脱敏组件（Round 2 毒舌评审重造）
- * - 3 种常见合同构图快捷遮罩 + 手指任意拖拽补涂 + 撤销/清空
- * - 强制压缩至宽度 <= 960px & JPEG 0.78，确保 4G 上传 < 300KB 且 iOS WebView 零 OOM
+ * 本地浏览器隐私涂黑工具（Persimmon Edition · 120Hz 零重排拖拽）
+ * 画布尺寸仅初始化一次；手指拖拽期间通过 ref 直接驱动 GPU 叠加层，松手后单次重绘并压缩至 <300KB。
  */
 export function AutoRedactor({ imageSrc, onConfirm, onCancel }: AutoRedactorProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const drawingRef = useRef<MaskRect | null>(null);
+  const liveOverlayRef = useRef<HTMLDivElement | null>(null);
+
   const [masks, setMasks] = useState<MaskRect[]>([
-    { x: 0.08, y: 0.12, w: 0.84, h: 0.13, label: '已遮盖抬头隐私区（身份证/手机/门牌）' },
+    { x: 0.08, y: 0.12, w: 0.84, h: 0.13, label: '已遮盖抬头隐私区（身份证 / 手机 / 门牌）' },
   ]);
-  const [drawing, setDrawing] = useState<MaskRect | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [estimatedKb, setEstimatedKb] = useState<number | null>(null);
 
   useEffect(() => {
+    setLoaded(false);
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       imgRef.current = img;
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const maxW = 960;
+        const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+      }
       setLoaded(true);
     };
     img.src = imageSrc;
   }, [imageSrc]);
 
-  useEffect(() => {
-    if (!loaded || !canvasRef.current || !imgRef.current) return;
+  const paintCommittedCanvas = useCallback((currentMasks: MaskRect[]) => {
     const canvas = canvasRef.current;
     const img = imgRef.current;
-
-    const maxW = 960;
-    const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-
+    if (!canvas || !img) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-    const allMasks = drawing ? [...masks, drawing] : masks;
-    for (const m of allMasks) {
+    for (const m of currentMasks) {
       const rx = m.x * canvas.width;
       const ry = m.y * canvas.height;
       const rw = m.w * canvas.width;
       const rh = m.h * canvas.height;
 
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = '#1C1917';
       ctx.fillRect(rx, ry, rw, rh);
 
-      ctx.strokeStyle = '#1677ff';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(rx, ry, rw, rh);
-
       if (m.label && rw > 120 && rh > 24) {
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = 'bold 14px PingFang SC, sans-serif';
+        ctx.fillStyle = '#F7F2E9';
+        ctx.font = '600 13px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
         ctx.fillText(m.label, rx + 10, ry + Math.min(rh / 2 + 5, rh - 8));
       }
     }
@@ -85,7 +83,12 @@ export function AutoRedactor({ imageSrc, onConfirm, onCancel }: AutoRedactorProp
     } catch {
       setEstimatedKb(null);
     }
-  }, [loaded, masks, drawing]);
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    paintCommittedCanvas(masks);
+  }, [loaded, masks, paintCommittedCanvas]);
 
   const getNormalizedPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -95,31 +98,55 @@ export function AutoRedactor({ imageSrc, onConfirm, onCancel }: AutoRedactorProp
     };
   };
 
+  const syncLiveOverlay = (rect: MaskRect | null) => {
+    const el = liveOverlayRef.current;
+    if (!el) return;
+    if (!rect) {
+      el.style.opacity = '0';
+      el.style.transform = 'translate3d(0,0,0) scale(0.001, 0.001)';
+      return;
+    }
+    const nx = rect.w < 0 ? rect.x + rect.w : rect.x;
+    const ny = rect.h < 0 ? rect.y + rect.h : rect.y;
+    const nw = Math.max(0.002, Math.abs(rect.w));
+    const nh = Math.max(0.002, Math.abs(rect.h));
+    el.style.opacity = '1';
+    el.style.transform = `translate3d(${nx * 100}%, ${ny * 100}%, 0) scale(${nw}, ${nh})`;
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const pt = getNormalizedPoint(e);
-    setDrawing({ x: pt.x, y: pt.y, w: 0, h: 0 });
+    const initial = { x: pt.x, y: pt.y, w: 0, h: 0 };
+    drawingRef.current = initial;
+    syncLiveOverlay(initial);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawing) return;
+    const active = drawingRef.current;
+    if (!active) return;
     const pt = getNormalizedPoint(e);
-    setDrawing((prev) => (prev ? { ...prev, w: pt.x - prev.x, h: pt.y - prev.y } : null));
+    active.w = pt.x - active.x;
+    active.h = pt.y - active.y;
+    syncLiveOverlay(active);
   };
 
   const handlePointerUp = () => {
-    if (!drawing) return;
+    const active = drawingRef.current;
+    if (!active) return;
+    drawingRef.current = null;
+    syncLiveOverlay(null);
+
     const norm: MaskRect = {
-      x: drawing.w < 0 ? drawing.x + drawing.w : drawing.x,
-      y: drawing.h < 0 ? drawing.y + drawing.h : drawing.y,
-      w: Math.abs(drawing.w),
-      h: Math.abs(drawing.h),
-      label: '手动打码',
+      x: active.w < 0 ? active.x + active.w : active.x,
+      y: active.h < 0 ? active.y + active.h : active.y,
+      w: Math.abs(active.w),
+      h: Math.abs(active.h),
+      label: '已手动涂黑',
     };
     if (norm.w > 0.02 && norm.h > 0.015) {
       setMasks((prev) => [...prev, norm]);
     }
-    setDrawing(null);
   };
 
   const handleConfirm = () => {
@@ -136,93 +163,109 @@ export function AutoRedactor({ imageSrc, onConfirm, onCancel }: AutoRedactorProp
   };
 
   return (
-    <div className="rounded-2xl border border-blue-100 bg-white p-3.5 shadow-sm">
-      <div className="mb-2 flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-          <EyeOff className="h-4 w-4 text-alipay-500" />
-          <span>端侧 2 秒隐私脱敏（明文绝不离机）</span>
+    <section aria-label="本地涂黑隐私" className="border border-line-strong bg-card">
+      <div className="flex items-baseline justify-between gap-2 border-b border-dashed border-line-strong px-4 py-3.5">
+        <div className="flex items-center gap-2">
+          <EyeOff className="h-4 w-4 text-persimmon" aria-hidden="true" />
+          <h2 className="font-serif text-[17px] font-bold text-ink">本地涂黑身份证和手机号</h2>
         </div>
-        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-          {estimatedKb ? `已压缩 ~${estimatedKb}KB` : '本地 Canvas'}
+        <span className="border border-forest bg-forest-wash px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-forest">
+          {estimatedKb ? `本机压缩 ${estimatedKb}KB` : '原图不上传'}
         </span>
       </div>
 
-      <p className="mb-2.5 text-xs text-slate-500">
-        支持一键遮盖抬头/签字区，或直接拖拽手指涂黑任意身份证号、手机号与门牌号（4G 环境防 OOM 压缩）。
-      </p>
+      <div className="px-4 py-3.5">
+        <p className="text-xs leading-relaxed text-ink-soft">
+          已默认遮住合同抬头，也可以用手指或鼠标在图上拖动补涂身份证号、手机号和门牌号。
+        </p>
 
-      <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-        <canvas
-          ref={canvasRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          className="block w-full touch-none cursor-crosshair"
-        />
-      </div>
+        <div className="relative mt-3 border border-line-strong bg-paper">
+          <canvas
+            ref={canvasRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            className="block w-full touch-none cursor-crosshair"
+          />
+          <div
+            ref={liveOverlayRef}
+            aria-hidden="true"
+            style={{
+              opacity: 0,
+              transformOrigin: '0 0',
+              transform: 'translate3d(0,0,0) scale(0.001, 0.001)',
+            }}
+            className="pointer-events-none absolute inset-0 bg-ink/85"
+          />
+        </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() =>
-            setMasks((prev) => [
-              ...prev,
-              { x: 0.08, y: 0.12, w: 0.84, h: 0.13, label: '已遮盖抬头隐私区' },
-            ])
-          }
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-medium text-slate-700"
-        >
-          <Eraser className="h-3 w-3" /> 遮抬头区
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            setMasks((prev) => [
-              ...prev,
-              { x: 0.08, y: 0.85, w: 0.84, h: 0.1, label: '已遮盖底部签字栏' },
-            ])
-          }
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-medium text-slate-700"
-        >
-          <Eraser className="h-3 w-3" /> 遮签字栏
-        </button>
-        <button
-          type="button"
-          onClick={() => setMasks((prev) => prev.slice(0, -1))}
-          disabled={masks.length === 0}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-medium text-slate-600 disabled:opacity-40"
-        >
-          <RotateCcw className="h-3 w-3" /> 撤销
-        </button>
-        <button
-          type="button"
-          onClick={() => setMasks([])}
-          disabled={masks.length === 0}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-medium text-rose-600 disabled:opacity-40"
-        >
-          <Trash2 className="h-3 w-3" /> 清空
-        </button>
-      </div>
-
-      <div className="mt-3 flex gap-2">
-        {onCancel && (
+        <div className="mt-3 grid grid-cols-4 gap-2">
           <button
             type="button"
-            onClick={onCancel}
-            className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-600"
+            onClick={() =>
+              setMasks((prev) => [
+                ...prev,
+                { x: 0.08, y: 0.12, w: 0.84, h: 0.13, label: '已遮盖抬头隐私区' },
+              ])
+            }
+            className="ds-btn-paper inline-flex min-h-[36px] items-center justify-center gap-1 px-2 text-xs font-medium"
           >
-            取消
+            <Eraser className="h-3.5 w-3.5 shrink-0 text-ink-soft" aria-hidden="true" />
+            遮抬头
           </button>
-        )}
-        <button
-          type="button"
-          onClick={handleConfirm}
-          className="flex-[2] inline-flex items-center justify-center gap-1.5 rounded-xl bg-alipay-500 py-2.5 text-sm font-semibold text-white shadow-sm active:bg-alipay-600"
-        >
-          <ShieldCheck className="h-4 w-4" />
-          确认脱敏并开始扫雷
-        </button>
+          <button
+            type="button"
+            onClick={() =>
+              setMasks((prev) => [
+                ...prev,
+                { x: 0.08, y: 0.85, w: 0.84, h: 0.1, label: '已遮盖签字栏' },
+              ])
+            }
+            className="ds-btn-paper inline-flex min-h-[36px] items-center justify-center gap-1 px-2 text-xs font-medium"
+          >
+            <Eraser className="h-3.5 w-3.5 shrink-0 text-ink-soft" aria-hidden="true" />
+            遮签字
+          </button>
+          <button
+            type="button"
+            onClick={() => setMasks((prev) => prev.slice(0, -1))}
+            disabled={masks.length === 0}
+            className="ds-btn-paper inline-flex min-h-[36px] items-center justify-center gap-1 px-2 text-xs font-medium text-ink-soft disabled:opacity-40"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            撤销
+          </button>
+          <button
+            type="button"
+            onClick={() => setMasks([])}
+            disabled={masks.length === 0}
+            className="ds-btn-paper inline-flex min-h-[36px] items-center justify-center gap-1 px-2 text-xs font-medium text-seal disabled:opacity-40"
+          >
+            <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            清空
+          </button>
+        </div>
+
+        <div className="mt-4 flex gap-2.5 border-t border-dashed border-line-strong pt-3.5">
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="ds-btn-paper min-h-[42px] flex-1 text-sm font-medium text-ink-soft"
+            >
+              取消
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleConfirm}
+            className="ds-btn-primary min-h-[42px] flex-[2] px-4 text-sm font-bold"
+          >
+            涂黑完成，开始识别
+          </button>
+        </div>
       </div>
-    </div>
+    </section>
   );
 }

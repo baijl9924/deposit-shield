@@ -97,7 +97,7 @@ export function generateDisputeTicket(params: {
     `诉讼费用：${litigationReferenceTable.feeEstimate}`,
     ...litigationReferenceTable.coreClaims.map((c, i) => `诉求${i + 1}：${c}`),
     '',
-    '（本材料由押金盾 V5.1 免费生成，仅作生活维权参考，不构成执业律师法律意见）',
+    '（本材料由押金盾免费生成，仅作生活维权参考，不构成执业律师法律意见）',
   ].join('\n');
 
   return {

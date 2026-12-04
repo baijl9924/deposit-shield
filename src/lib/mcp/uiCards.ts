@@ -1,6 +1,7 @@
 /**
- * SEP-1865 MCP Apps (ui://) 自包含单文件 HTML 交互卡片（押金盾 V6.0）
+ * SEP-1865 MCP Apps (ui://) 自包含单文件 HTML 交互卡片
  * 遵循 mcp-app-development 规范：MIME text/html;profile=mcp-app，零外部脚本依赖，适配 default-src 'none' CSP。
+ * 视觉与主应用 Persimmon Edition 统一：宣纸档案底 #F7F2E9 + 象牙纸 #FDFAF4 + 墨黑 #1C1917 + 柿红 #E05A2B。
  */
 
 export const CONTRACT_AUDIT_CARD_URI = 'ui://deposit-shield/contract-audit-card.html';
@@ -13,34 +14,41 @@ export function getContractAuditCardHtml(): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>押金盾 · 合同风险标红卡</title>
+  <title>押金盾 · 合同核查结果</title>
   <style>
-    :root { --bg: var(--color-background-primary, #f8fafc); --card: var(--color-background-secondary, #ffffff); --text: var(--color-text-primary, #0f172a); --muted: var(--color-text-secondary, #475569); --primary: #1e3a8a; --accent: #b45309; --danger: #dc2626; --border: #cbd5e1; }
+    :root { --paper: var(--color-background-primary, #f7f2e9); --card: var(--color-background-secondary, #fdfaf4); --ink: var(--color-text-primary, #1c1917); --soft: var(--color-text-secondary, #57534e); --persimmon: #e05a2b; --seal: #c93a1d; --line: rgba(28,25,23,0.16); --line-strong: rgba(28,25,23,0.38); }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 12px; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif); background: var(--bg); color: var(--text); }
-    .card { background: var(--card); border: 1.5px solid var(--border); border-radius: 16px; padding: 16px; }
-    .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .tag { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #fee2e2; color: var(--danger); }
-    .risk { border-left: 4px solid var(--danger); background: #fef2f2; padding: 10px 12px; border-radius: 10px; margin-top: 10px; font-size: 13px; }
-    .diff { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-    button { min-height: 38px; padding: 7px 13px; border-radius: 10px; border: 1px solid var(--border); background: #fff; color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; }
-    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    body { margin: 0; padding: 12px; font-family: var(--font-sans, "Noto Sans SC", "PingFang SC", sans-serif); background: var(--paper); color: var(--ink); }
+    .card { background: var(--card); border: 1px solid var(--line-strong); }
+    .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 14px 16px; border-bottom: 1px dashed var(--line-strong); }
+    .title { font-family: "Noto Serif SC", "Songti SC", serif; font-size: 16px; font-weight: 700; }
+    .flag { font-family: "IBM Plex Mono", monospace; font-size: 11px; font-weight: 600; color: var(--seal); border: 1px solid var(--seal); padding: 2px 7px; }
+    .body { padding: 14px 16px; }
+    .risk { padding: 10px 0; border-bottom: 1px dotted var(--line); font-size: 13px; line-height: 1.65; }
+    .risk:last-child { border-bottom: none; }
+    .risk strong { color: var(--seal); }
+    .diff { font-size: 12px; color: var(--soft); margin-top: 4px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px dashed var(--line-strong); }
+    button { min-height: 36px; padding: 6px 14px; border: 1px solid var(--line-strong); background: var(--card); color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+    button.primary { background: var(--persimmon); color: #fff; border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+    .foot { padding: 0 16px 12px; font-size: 11px; color: var(--soft); }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="head">
-      <strong style="font-size:16px;color:var(--primary);">押金盾 · 合同风险标红卡</strong>
-      <span id="badge" class="tag">等待合同核查数据…</span>
+      <span class="title">合同条款核查单</span>
+      <span id="badge" class="flag">等待数据</span>
     </div>
-    <p id="summary" style="font-size:13px;margin:10px 0 0;"></p>
-    <div id="riskList"></div>
+    <div class="body">
+      <p id="summary" style="font-size:13px;line-height:1.6;margin:0 0 8px;color:var(--soft);"></p>
+      <div id="riskList"></div>
+    </div>
     <div class="actions">
-      <button type="button" class="primary" id="copyBtn">复制《缺失条款补充协议》</button>
-      <button type="button" id="voiceBtn">朗读 30 秒口播版</button>
+      <button type="button" class="primary" id="copyBtn">复制补充协议</button>
+      <button type="button" id="voiceBtn">播报 30 秒语音</button>
     </div>
-    <div id="status" style="font-size:12px;color:var(--muted);margin-top:8px;">依据 2025 国务院 812 号令与住建部示范合同，免费公益仅供参考。</div>
+    <div id="status" class="foot">依据 2025《住房租赁条例》与住建部示范合同，免费参考。</div>
   </div>
   <script>
     let bundle = null;
@@ -49,16 +57,16 @@ export function getContractAuditCardHtml(): string {
       bundle = data && (data.a2ui_cards || data);
       if(!bundle) return;
       const anns = bundle.annotations || [];
-      document.getElementById('badge').textContent = '揪出 ' + anns.length + ' 处风险条款';
+      document.getElementById('badge').textContent = '风险 ' + anns.length + ' 处';
       document.getElementById('summary').textContent = bundle.summary || '';
       document.getElementById('riskList').innerHTML = anns.map(a =>
-        '<div class="risk"><strong>' + esc(a.clauseTitle) + '</strong><div>' + esc(a.plainVernacular) + '</div><div class="diff">修改话术：' + esc(a.negotiationScript) + '</div></div>'
+        '<div class="risk"><strong>' + esc(a.clauseTitle) + '</strong><div style="margin-top:4px;">' + esc(a.plainVernacular) + '</div><div class="diff">修改建议：' + esc(a.negotiationScript) + '</div></div>'
       ).join('');
     }
     document.getElementById('copyBtn').addEventListener('click', () => {
       if (!bundle || !bundle.supplementAgreement) return;
       navigator.clipboard?.writeText(bundle.supplementAgreement).then(() => {
-        document.getElementById('status').textContent = '已复制《补充协议》，签约前请手写或打印附在合同末尾。';
+        document.getElementById('status').textContent = '已复制补充协议，签约前可手写附在合同末页。';
       }).catch(() => {});
     });
     document.getElementById('voiceBtn').addEventListener('click', () => {
@@ -78,31 +86,37 @@ export function getCounterStrategyCardHtml(): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>押金盾 · 三档反杀话术切换卡</title>
+  <title>押金盾 · 退租沟通话术</title>
   <style>
-    :root { --bg: var(--color-background-primary, #f8fafc); --card: var(--color-background-secondary, #ffffff); --text: var(--color-text-primary, #0f172a); --muted: var(--color-text-secondary, #475569); --primary: #1e3a8a; --accent: #b45309; --border: #cbd5e1; }
+    :root { --paper: var(--color-background-primary, #f7f2e9); --card: var(--color-background-secondary, #fdfaf4); --ink: var(--color-text-primary, #1c1917); --soft: var(--color-text-secondary, #57534e); --persimmon: #e05a2b; --line: rgba(28,25,23,0.16); --line-strong: rgba(28,25,23,0.38); }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 12px; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif); background: var(--bg); color: var(--text); }
-    .card { background: var(--card); border: 1.5px solid var(--border); border-radius: 16px; padding: 16px; }
-    .tabs { display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
-    .tab { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: #f1f5f9; color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; }
-    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-    .msg { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 13px; line-height: 1.65; white-space: pre-wrap; }
-    .actions { display: flex; gap: 8px; margin-top: 10px; }
-    button.primary { min-height: 38px; padding: 7px 14px; border-radius: 10px; border: none; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+    body { margin: 0; padding: 12px; font-family: var(--font-sans, "Noto Sans SC", "PingFang SC", sans-serif); background: var(--paper); color: var(--ink); }
+    .card { background: var(--card); border: 1px solid var(--line-strong); }
+    .head { padding: 14px 16px 10px; border-bottom: 1px dashed var(--line-strong); }
+    .tabs { display: flex; gap: 16px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+    .tab { padding: 10px 0; border: none; border-bottom: 2px solid transparent; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; cursor: pointer; }
+    .tab.active { color: var(--persimmon); border-bottom-color: var(--persimmon); font-weight: 700; }
+    .body { padding: 14px 16px; }
+    .msg { background: #f7f2e9; border: 1px dashed var(--line-strong); padding: 12px; font-size: 13px; line-height: 1.65; white-space: pre-wrap; }
+    .actions { display: flex; gap: 8px; margin-top: 12px; }
+    button.primary { min-height: 38px; padding: 8px 16px; border: 1px solid var(--ink); background: var(--persimmon); color: #fff; font-size: 13px; font-weight: 700; box-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
   </style>
 </head>
 <body>
   <div class="card">
-    <strong style="font-size:16px;color:var(--primary);">押金盾 · 三档反杀话术切换卡</strong>
-    <div id="items" style="font-size:12px;color:var(--muted);margin-top:4px;">动态拆解争议项…</div>
-    <div class="tabs" id="tierTabs"></div>
-    <div id="tierGoal" style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;"></div>
-    <div id="tierMsg" class="msg">等待反制话术数据…</div>
-    <div class="actions">
-      <button type="button" class="primary" id="copyScriptBtn">一键复制当前档位话术</button>
+    <div class="head">
+      <strong style="font-family:'Noto Serif SC','Songti SC',serif;font-size:16px;">退租沟通话术</strong>
+      <div id="items" style="font-size:12px;color:var(--soft);margin-top:4px;">正在整理争议项</div>
     </div>
-    <div id="copyTip" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>
+    <div class="tabs" id="tierTabs"></div>
+    <div class="body">
+      <div id="tierGoal" style="font-size:12px;color:var(--soft);margin-bottom:8px;"></div>
+      <div id="tierMsg" class="msg">等待话术数据</div>
+      <div class="actions">
+        <button type="button" class="primary" id="copyScriptBtn">复制发给房东</button>
+      </div>
+      <div id="copyTip" style="font-size:12px;color:var(--soft);margin-top:8px;"></div>
+    </div>
   </div>
   <script>
     let tiers = [];
@@ -111,7 +125,7 @@ export function getCounterStrategyCardHtml(): string {
       activeIdx = idx;
       const t = tiers[idx];
       if (!t) return;
-      document.getElementById('tierGoal').textContent = '目标：' + (t.goal || '');
+      document.getElementById('tierGoal').textContent = t.goal || '';
       document.getElementById('tierMsg').textContent = t.message || '';
       document.querySelectorAll('.tab').forEach((b, i) => b.classList.toggle('active', i === idx));
     }
@@ -119,7 +133,7 @@ export function getCounterStrategyCardHtml(): string {
       const b = data && (data.a2ui_cards || data);
       if (!b) return;
       tiers = b.tiers || [];
-      document.getElementById('items').textContent = '锁定争议项：' + ((b.extractedItems || []).join('、') || '押金扣款');
+      document.getElementById('items').textContent = '涉及项目：' + ((b.extractedItems || []).join('、') || '押金扣款');
       const wrap = document.getElementById('tierTabs');
       wrap.innerHTML = '';
       tiers.forEach((t, idx) => {
@@ -135,7 +149,7 @@ export function getCounterStrategyCardHtml(): string {
     document.getElementById('copyScriptBtn').addEventListener('click', () => {
       const t = tiers[activeIdx];
       if (!t) return;
-      navigator.clipboard?.writeText(t.message).then(() => { document.getElementById('copyTip').textContent = '已复制该档话术，可直接粘贴发送给房东。'; }).catch(() => {});
+      navigator.clipboard?.writeText(t.message).then(() => { document.getElementById('copyTip').textContent = '已复制，可直接发给房东。'; }).catch(() => {});
     });
     window.addEventListener('message', (e) => { if (e.data && e.data.method === 'ui/notifications/tool-result') render(e.data.params && (e.data.params.structuredContent || e.data.params)); });
     try { window.parent.postMessage({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: { appInfo: { name: 'deposit-counter-card', version: '6.0.0' }, appCapabilities: {}, protocolVersion: '2026-01-26' } }, '*'); window.parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} }, '*'); } catch {}
@@ -150,32 +164,35 @@ export function getEvidenceChecklistCardHtml(): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>押金盾 · 维权取证清单与电子回单卡</title>
+  <title>押金盾 · 取证清单</title>
   <style>
-    :root { --bg: var(--color-background-primary, #f8fafc); --card: var(--color-background-secondary, #ffffff); --text: var(--color-text-primary, #0f172a); --muted: var(--color-text-secondary, #475569); --primary: #1e3a8a; --border: #cbd5e1; }
+    :root { --paper: var(--color-background-primary, #f7f2e9); --card: var(--color-background-secondary, #fdfaf4); --ink: var(--color-text-primary, #1c1917); --soft: var(--color-text-secondary, #57534e); --persimmon: #e05a2b; --line: rgba(28,25,23,0.16); --line-strong: rgba(28,25,23,0.38); }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 12px; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif); background: var(--bg); color: var(--text); }
-    .card { background: var(--card); border: 1.5px solid var(--border); border-radius: 16px; padding: 16px; }
-    label.item { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: 8px; font-size: 13px; cursor: pointer; }
-    .voice { margin-top: 10px; padding: 10px; border-radius: 10px; background: #eff6ff; color: var(--primary); font-size: 12px; font-weight: 600; }
+    body { margin: 0; padding: 12px; font-family: var(--font-sans, "Noto Sans SC", "PingFang SC", sans-serif); background: var(--paper); color: var(--ink); }
+    .card { background: var(--card); border: 1px solid var(--line-strong); }
+    .head { padding: 14px 16px; border-bottom: 1px dashed var(--line-strong); font-family: "Noto Serif SC", "Songti SC", serif; font-size: 16px; font-weight: 700; }
+    .voice { padding: 12px 16px; border-bottom: 1px dotted var(--line); background: #f7f2e9; font-size: 13px; line-height: 1.6; }
+    label.item { display: flex; align-items: flex-start; gap: 10px; padding: 11px 16px; border-bottom: 1px dotted var(--line); font-size: 13px; cursor: pointer; }
+    label.item:last-child { border-bottom: none; }
+    input[type="checkbox"] { accent-color: var(--persimmon); }
   </style>
 </head>
 <body>
   <div class="card">
-    <strong style="font-size:16px;color:var(--primary);">押金盾 · 维权清单与支付宝电子回单指引</strong>
-    <div id="voice" class="voice">等待核查结论…</div>
+    <div class="head">维权取证清单</div>
+    <div id="voice" class="voice">等待核查结论</div>
     <div id="checklist">
-      <label class="item"><input type="checkbox" /> <span>租房合同原件或已脱敏清晰照片</span></label>
+      <label class="item"><input type="checkbox" /> <span>租房合同原件或已涂黑隐私的清晰照片</span></label>
       <label class="item"><input type="checkbox" /> <span>支付宝《转账电子回单》（带官方电子签章 PDF）</span></label>
-      <label class="item"><input type="checkbox" /> <span>入住/退房交房验房视频与水电表读数照</span></label>
-      <label class="item"><input type="checkbox" /> <span>房东主张扣款与拒绝出具发票的聊天记录截图</span></label>
+      <label class="item"><input type="checkbox" /> <span>入住 / 退房交房视频与水电表读数照</span></label>
+      <label class="item"><input type="checkbox" /> <span>房东扣款理由与拒绝出具发票的聊天截图</span></label>
     </div>
   </div>
   <script>
     function render(data){
       if (!data) return;
       const v = data.voice_summary_30s || data.voiceSummary || data.voice_summary || '';
-      if (v) document.getElementById('voice').textContent = '30 秒口播结论：' + v;
+      if (v) document.getElementById('voice').textContent = '30 秒语音结论：' + v;
     }
     window.addEventListener('message', (e) => { if (e.data && e.data.method === 'ui/notifications/tool-result') render(e.data.params && (e.data.params.structuredContent || e.data.params)); });
     try { window.parent.postMessage({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: { appInfo: { name: 'deposit-evidence-card', version: '6.0.0' }, appCapabilities: {}, protocolVersion: '2026-01-26' } }, '*'); window.parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} }, '*'); } catch {}

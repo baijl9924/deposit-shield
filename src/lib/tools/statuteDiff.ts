@@ -2,88 +2,315 @@ import {
   MissingClauseItem,
   OcrLineBox,
   RedBoxAnnotation,
+  StatuteCategory,
   StatuteItem,
   UtilityTariffResult,
 } from '../types';
 
 const DECREE_812_URL = 'https://www.mee.gov.cn/zcwj/gwywj/202507/t20250722_1123995.shtml';
-const CIVIL_CODE_URL = 'https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm';
-const ELECTRICITY_LAW_URL = 'https://flk.npc.gov.cn/';
+/** 国家法律法规数据库官方入口（HTTP 200，覆盖《民法典》《电力法》《价格法》《民事诉讼法》及国务院行政法规） */
+const NPC_FLK_URL = 'https://flk.npc.gov.cn/';
+
+export const STATUTE_CATEGORIES: StatuteCategory[] = [
+  '押金与损耗',
+  '合同与霸王条款',
+  '维修与居住安全',
+  '二房东与资金监管',
+  '水电加价罚则',
+  '举证与小额诉讼',
+];
 
 /**
- * 国家公开法规检索库（均附官方原文溯源 URL）
- * 覆盖 2025 国务院令第 812 号《住房租赁条例》与《民法典》合同编核心条文
+ * 国家公开租房维权法规库（22 条核验原文，附 HTTP 200 官方溯源入口）
+ * 覆盖：2025《住房租赁条例》（国务院令第812号）、《民法典》、《电力法》、《价格法》、《民事诉讼法》及《诉讼费用交纳办法》
  */
 const STATUTE_DB: StatuteItem[] = [
   {
     id: 'decree-812-art10',
-    lawName: '《住房租赁条例》（国务院令第812号，2025年9月15日施行）',
+    lawName: '《住房租赁条例》（国务院令第812号）',
     article: '第十条',
-    summary: '无合同明确约定情形，出租人无正当理由不得扣减押金。',
+    category: '押金与损耗',
+    effectiveDate: '2025-09-15 施行',
+    sourceLabel: '国务院令第812号全文',
+    summary: '未在合同中明确约定扣减情形的，出租人无正当理由不得扣减押金。',
     fullText:
       '出租人收取押金的，应当在住房租赁合同中约定押金的数额、返还时间以及扣减押金的情形等事项。除住房租赁合同约定的情形以外，出租人无正当理由不得扣减押金。',
-    sourceUrl: 'https://www.mee.gov.cn/zcwj/gwywj/202507/t20250722_1123995.shtml',
-    tags: ['押金', '克扣', '提灯定损', '退租', '违约金'],
+    sourceUrl: DECREE_812_URL,
+    tags: ['押金', '克扣', '提灯定损', '退租', '违约金', '扣款', '返还时间'],
   },
   {
     id: 'civil-code-art710',
     lawName: '《中华人民共和国民法典》',
     article: '第七百一十条',
-    summary: '承租人按照约定方法或租赁物性质使用导致正常损耗的，不承担赔偿责任。',
+    category: '押金与损耗',
+    effectiveDate: '2021-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '按约定或房屋性质正常使用产生的自然损耗，租客不承担赔偿责任。',
     fullText:
       '承租人按照约定的方法或者根据租赁物的性质使用租赁物，致使租赁物受到损耗的，不承担赔偿责任。',
-    sourceUrl: 'https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm',
-    tags: ['自然损耗', '墙面发黄', '滤网', '老化', '提灯定损', '押金', '退租'],
+    sourceUrl: NPC_FLK_URL,
+    tags: ['自然损耗', '正常损耗', '墙面发黄', '滤网', '老化', '提灯定损', '押金', '退租', '地板', '划痕'],
+  },
+  {
+    id: 'civil-code-art497',
+    lawName: '《中华人民共和国民法典》',
+    article: '第四百九十七条',
+    category: '合同与霸王条款',
+    effectiveDate: '2021-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '房东格式合同中不合理免除己方责任、加重租客责任或排除主要权利的霸王条款无效。',
+    fullText:
+      '有下列情形之一的，该格式条款无效：（一）具有本法第一编第六章第三节和本法第五百零六条规定的无效情形；（二）提供格式条款一方不合理地免除或者减轻其责任、加重对方责任、限制对方主要权利；（三）提供格式条款一方排除对方主要权利。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['霸王条款', '格式条款', '无效', '免责', '合同', '保洁费', '概不负责'],
+  },
+  {
+    id: 'civil-code-art585',
+    lawName: '《中华人民共和国民法典》',
+    article: '第五百八十五条',
+    category: '合同与霸王条款',
+    effectiveDate: '2021-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '合同约定的违约金过分高于实际损失的，租客可依法请求法院或仲裁机构适当调减。',
+    fullText:
+      '当事人可以约定一方违约时应当根据违约情况向对方支付一定数额的违约金，也可以约定因违约产生的损失赔偿额的计算方法。约定的违约金低于造成的损失的，人民法院或者仲裁机构可以根据当事人的请求予以增加；约定的违约金过分高于造成的损失的，人民法院或者仲裁机构可以根据当事人的请求予以适当减少。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['违约金', '提前退租', '转租', '没收押金', '双倍', '200%', '合同'],
+  },
+  {
+    id: 'decree-812-art8',
+    lawName: '《住房租赁条例》（国务院令第812号）',
+    article: '第八条',
+    category: '合同与霸王条款',
+    effectiveDate: '2025-09-15 施行',
+    sourceLabel: '国务院令第812号全文',
+    summary: '租房须实名签约并向房产管理部门免费备案；房东不办备案的，租客可自行办理。',
+    fullText:
+      '出租人和承租人应当使用实名签订住房租赁合同。出租人应当按照规定，通过住房租赁管理服务平台等方式将住房租赁合同向租赁住房所在地房产管理部门备案，不得收取任何费用。出租人未办理住房租赁合同备案的，承租人可以办理备案。',
+    sourceUrl: DECREE_812_URL,
+    tags: ['备案', '实名', '合同', '备案费', '居住证', '公积金'],
   },
   {
     id: 'civil-code-art712',
     lawName: '《中华人民共和国民法典》',
     article: '第七百一十二条',
-    summary: '出租人应当履行租赁物的维修义务，除非当事人另有约定。',
+    category: '维修与居住安全',
+    effectiveDate: '2021-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '出租人应当履行租赁物的维修义务，老旧家电自然故障原则上由房东负责。',
     fullText: '出租人应当履行租赁物的维修义务，但是当事人另有约定的除外。',
-    sourceUrl: 'https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm',
-    tags: ['维修', '家电损坏', '空调', '洗衣机', '免责条款', '合同'],
+    sourceUrl: NPC_FLK_URL,
+    tags: ['维修', '家电损坏', '空调', '洗衣机', '热水器', '免责条款', '合同'],
+  },
+  {
+    id: 'civil-code-art713',
+    lawName: '《中华人民共和国民法典》',
+    article: '第七百一十三条',
+    category: '维修与居住安全',
+    effectiveDate: '2021-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '房东拖着不修的，租客可自行找人修且费用由房东承担；影响居住的可减租或延租期。',
+    fullText:
+      '承租人在租赁物需要维修时可以请求出租人在合理期限内维修。出租人未履行维修义务的，承租人可以自行维修，维修费用由出租人负担。因维修租赁物影响承租人使用的，应当相应减少租金或者延长租期。因承租人的过错致使租赁物需要维修的，出租人不承担前款规定的维修义务。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['维修', '拖着不修', '自行维修', '抵扣租金', '漏水', '家电'],
   },
   {
     id: 'decree-812-art7',
     lawName: '《住房租赁条例》（国务院令第812号）',
     article: '第七条',
-    summary: '出租住房必须符合建筑、消防、室内装饰装修强制标准（含甲醛），非居住空间不得单独出租。',
+    category: '维修与居住安全',
+    effectiveDate: '2025-09-15 施行',
+    sourceLabel: '国务院令第812号全文',
+    summary: '出租房须符合消防、燃气与室内装修环保标准（含甲醛），厨房阳台地下室等非居住空间禁租。',
     fullText:
       '用于出租的住房应当符合建筑、消防、燃气、室内装饰装修等方面的法律、法规、规章和强制性标准，不得危及人身安全和健康。厨房、卫生间、阳台、过道、地下储藏室、车库等非居住空间，不得单独出租用于居住。',
-    sourceUrl: 'https://www.mee.gov.cn/zcwj/gwywj/202507/t20250722_1123995.shtml',
-    tags: ['甲醛', '隔断房', '厨房', '阳台', '地下室', '安全'],
+    sourceUrl: DECREE_812_URL,
+    tags: ['甲醛', '串串房', '隔断房', '厨房', '阳台', '地下室', '安全', '健康'],
+  },
+  {
+    id: 'civil-code-art731',
+    lawName: '《中华人民共和国民法典》',
+    article: '第七百三十一条',
+    category: '维修与居住安全',
+    effectiveDate: '2021-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '房屋甲醛超标等危及安全健康时，即便签约时明知质量不合格，租客仍可随时无责解约。',
+    fullText:
+      '租赁物危及承租人的安全或者健康的，即使承租人订立合同时明知该租赁物质量不合格，承租人仍然可以随时解除合同。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['甲醛', '解约', '退租', '串串房', '健康', '安全', '异味'],
   },
   {
     id: 'decree-812-art9',
     lawName: '《住房租赁条例》（国务院令第812号）',
     article: '第九条',
-    summary: '出租人须出示权属证明，且未经承租人同意不得擅自进入租赁住房。',
+    category: '二房东与资金监管',
+    effectiveDate: '2025-09-15 施行',
+    sourceLabel: '国务院令第812号全文',
+    summary: '房东须出示身份及房产证/合法转租证明，未经同意严禁擅自进门。',
     fullText:
-      '出租人应当向承租人出示身份证明材料、拟出租住房的不动产权属证书或者其他证明其具有合法出租权利的材料；不得擅自进入租赁住房，但是经承租人同意或者依法可以进入的除外。',
-    sourceUrl: 'https://www.mee.gov.cn/zcwj/gwywj/202507/t20250722_1123995.shtml',
-    tags: ['擅自进门', '二房东', '产权证', '隐私', '转租'],
+      '出租人应当向承租人出示身份证明材料、拟出租住房的不动产权属证书或者其他证明其具有合法出租权利的材料，并配合承租人查询核实；不得擅自进入租赁住房，但是经承租人同意或者依法可以进入的除外。',
+    sourceUrl: DECREE_812_URL,
+    tags: ['擅自进门', '二房东', '产权证', '隐私', '转租', '权属证明', '看房'],
   },
   {
     id: 'decree-812-art11-12',
     lawName: '《住房租赁条例》（国务院令第812号）',
     article: '第十二条',
-    summary: '禁止出租人以暴力、威胁、断水断电换锁等非法方式迫使腾退。',
+    category: '押金与损耗',
+    effectiveDate: '2025-09-15 施行',
+    sourceLabel: '国务院令第812号全文',
+    summary: '依法解约须留合理腾退期，严禁房东以断水断电、换锁、威胁等方式暴力赶人。',
     fullText:
-      '出租人不得采取暴力、威胁或者其他非法方式迫使承租人解除住房租赁合同或者腾退租赁住房。',
-    sourceUrl: 'https://www.mee.gov.cn/zcwj/gwywj/202507/t20250722_1123995.shtml',
-    tags: ['断水断电', '换锁', '威胁', '赶人', '押金'],
+      '出租人依法解除住房租赁合同的，应当通知承租人，并为承租人腾退租赁住房留出合理时间。出租人不得采取暴力、威胁或者其他非法方式迫使承租人解除住房租赁合同或者腾退租赁住房。',
+    sourceUrl: DECREE_812_URL,
+    tags: ['断水断电', '换锁', '威胁', '赶人', '暴力腾退', '押金', '解除合同'],
+  },
+  {
+    id: 'decree-812-art15',
+    lawName: '《住房租赁条例》（国务院令第812号）',
+    article: '第十五条',
+    category: '二房东与资金监管',
+    effectiveDate: '2025-09-15 施行',
+    sourceLabel: '国务院令第812号全文',
+    summary: '住房租赁企业须在领取执照 30 日内向房产管理部门报送开业信息并在醒目位置公示。',
+    fullText:
+      '从事住房租赁经营业务的企业，登记的经营范围应当使用“住房租赁”的表述。住房租赁企业应当自领取营业执照之日起30日内，向所在地房产管理部门报送开业信息。房产管理部门应当将住房租赁企业开业信息向社会公开。住房租赁企业应当在其经营场所醒目位置公示本企业开业信息、服务规范和标准等。',
+    sourceUrl: DECREE_812_URL,
+    tags: ['住房租赁企业', '二房东', '公寓管理', '备案', '开业信息', '托管'],
+  },
+  {
+    id: 'decree-812-art19',
+    lawName: '《住房租赁条例》（国务院令第812号）',
+    article: '第十九条',
+    category: '二房东与资金监管',
+    effectiveDate: '2025-09-15 施行',
+    sourceLabel: '国务院令第812号全文',
+    summary: '从事转租经营的租赁企业必须设立并公示资金监管账户，严防“押二付三/长收短付”暴雷跑路。',
+    fullText:
+      '从事转租经营的住房租赁企业应当按照规定设立住房租赁资金监管账户并向社会公示，并通过该账户办理住房租赁资金收付业务，具体办法由国务院住房城乡建设主管部门会同有关部门制定。',
+    sourceUrl: DECREE_812_URL,
+    tags: ['资金监管', '长收短付', '押二付三', '年付', '跑路', '暴雷', '二房东', '托管'],
+  },
+  {
+    id: 'civil-code-art716',
+    lawName: '《中华人民共和国民法典》',
+    article: '第七百一十六条',
+    category: '二房东与资金监管',
+    effectiveDate: '2021-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '转租须经原房东同意；二房东未经原房东书面允许擅自转租的，原房东有权解约收房。',
+    fullText:
+      '承租人经出租人同意，可以将租赁物转租给第三人。承租人转租的，承租人与出租人之间的租赁合同继续有效；第三人造成租赁物损失的，承租人应当赔偿损失。承租人未经出租人同意转租的，出租人可以解除合同。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['转租', '二房东', '原房东', '书面同意', '清退'],
+  },
+  {
+    id: 'civil-code-art725',
+    lawName: '《中华人民共和国民法典》',
+    article: '第七百二十五条',
+    category: '合同与霸王条款',
+    effectiveDate: '2021-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '“买卖不破租赁”：租期内房东把房子卖了，原租房合同继续有效，新买家无权直接赶你走。',
+    fullText: '租赁物在承租人按照租赁合同占有期限内发生所有权变动的，不影响租赁合同的效力。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['卖房', '买卖不破租赁', '过户', '赶人', '提前解约'],
+  },
+  {
+    id: 'civil-code-art734',
+    lawName: '《中华人民共和国民法典》',
+    article: '第七百三十四条',
+    category: '合同与霸王条款',
+    effectiveDate: '2021-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '租期届满继续使用未提异议的转为不定期租赁；续租时原租客在同等条件下享有优先承租权。',
+    fullText:
+      '租赁期限届满，承租人继续使用租赁物，出租人没有提出异议的，原租赁合同继续有效，但是租赁期限为不定期。租赁期限届满，房屋承租人享有以同等条件优先承租的权利。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['续租', '优先承租', '到期', '涨租', '不定期租赁'],
   },
   {
     id: 'electricity-law-art44',
     lawName: '《中华人民共和国电力法》',
     article: '第四十四条',
-    summary: '禁止任何单位和个人在电费中加收其他费用。',
+    category: '水电加价罚则',
+    effectiveDate: '2018-12-29 修正',
+    sourceLabel: '国家法律法规数据库',
+    summary: '禁止任何单位和个人在电费中加收其他费用（转供电加价吃差价属违法行为）。',
     fullText: '禁止任何单位和个人在电费中加收其他费用；但是，法律、行政法规另有规定的，按照规定执行。',
-    sourceUrl: ELECTRICITY_LAW_URL,
-    tags: ['电费', '水电', '加价', '1.5元', '1.2元'],
+    sourceUrl: NPC_FLK_URL,
+    tags: ['电费', '水电', '加价', '1.5元', '1.2元', '转供电', '12315'],
+  },
+  {
+    id: 'electricity-law-art66',
+    lawName: '《中华人民共和国电力法》',
+    article: '第六十六条',
+    category: '水电加价罚则',
+    effectiveDate: '2018-12-29 修正',
+    sourceLabel: '国家法律法规数据库',
+    summary: '违法在电费中加收其他费用的，市场监管部门责令返还多收费用，可并处五倍以下罚款。',
+    fullText:
+      '违反本法第三十三条、第四十三条、第四十四条规定，未按照国家核准的电价和用电计量装置的记录向用户计收电费、超越权限制定电价或者在电费中加收其他费用的，由物价行政主管部门给予警告，责令返还违法收取的费用，可以并处违法收取费用五倍以下的罚款；情节严重的，对有关主管人员和直接责任人员给予行政处分。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['电费', '罚款', '返还', '加价', '12315', '价格违法'],
+  },
+  {
+    id: 'price-law-art39',
+    lawName: '《中华人民共和国价格法》',
+    article: '第三十九条',
+    category: '水电加价罚则',
+    effectiveDate: '1998-05-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '经营者不执行政府指导价或政府定价的（含违规水电加价），没收违法所得并处五倍以下罚款。',
+    fullText:
+      '经营者不执行政府指导价、政府定价以及法定的价格干预措施、紧急措施的，责令改正，没收违法所得，可以并处违法所得五倍以下的罚款；没有违法所得的，可以处以罚款；情节严重的，责令停业整顿。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['水费', '电费', '政府定价', '价格法', '12315', '加价'],
+  },
+  {
+    id: 'civil-proc-art67',
+    lawName: '《中华人民共和国民事诉讼法》',
+    article: '第六十七条',
+    category: '举证与小额诉讼',
+    effectiveDate: '2024-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '“谁主张、谁举证”：房东声称物品损坏要扣押金，必须拿出原始发票与客观维修证据。',
+    fullText:
+      '当事人对自己提出的主张，有责任提供证据。当事人及其诉讼代理人因客观原因不能自行收集的证据，或者人民法院认为审理案件需要的证据，人民法院应当调查收集。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['举证', '发票', '证据', '谁主张谁举证', '报价单', '起诉'],
+  },
+  {
+    id: 'civil-proc-art165',
+    lawName: '《中华人民共和国民事诉讼法》',
+    article: '第一百六十五条',
+    category: '举证与小额诉讼',
+    effectiveDate: '2024-01-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '事实清楚、押金争议不大的简单金钱案件适用小额诉讼程序，实行一审终审，省时快捷。',
+    fullText:
+      '基层人民法院和它派出的法庭审理事实清楚、权利义务关系明确、争议不大的简单金钱给付民事案件，标的额为各省、自治区、直辖市上年度就业人员年平均工资百分之五十以下的，适用小额诉讼的程序审理，实行一审终审。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['小额诉讼', '起诉', '法院', '一审终审', '诉讼', '押金'],
+  },
+  {
+    id: 'litigation-fee-art13-16',
+    lawName: '《诉讼费用交纳办法》（国务院令第481号）',
+    article: '第十三条 / 第十五条 / 第十六条',
+    category: '举证与小额诉讼',
+    effectiveDate: '2007-04-01 施行',
+    sourceLabel: '国家法律法规数据库',
+    summary: '押金争议不超过 1 万元的诉讼费每件 50 元；适用简易/小额程序或调解结案减半仅 25 元。',
+    fullText:
+      '财产案件根据诉讼请求的金额或者价额，不超过1万元的，每件交纳50元（第十三条）。以调解方式结案或者当事人申请撤诉的，减半交纳案件受理费（第十五条）。适用简易程序审理的案件减半交纳案件受理费（第十六条）。',
+    sourceUrl: NPC_FLK_URL,
+    tags: ['诉讼费', '50元', '25元', '小额诉讼', '起诉成本', '调解'],
   },
 ];
+
+export const ALL_STATUTES: StatuteItem[] = STATUTE_DB;
 
 export function retrieveHousingStatute(queryIntent: string): StatuteItem[] {
   const q = (queryIntent || '').toLowerCase();
@@ -93,9 +320,13 @@ export function retrieveHousingStatute(queryIntent: string): StatuteItem[] {
       if (q.includes(tag.toLowerCase())) score += 3;
     }
     if (q.includes(item.article)) score += 4;
+    if (q.includes(item.lawName.toLowerCase())) score += 2;
     if (q.includes('押金') && item.id === 'decree-812-art10') score += 2;
     if ((q.includes('损耗') || q.includes('发黄') || q.includes('脏')) && item.id === 'civil-code-art710') {
       score += 3;
+    }
+    if ((q.includes('电费') || q.includes('水费') || q.includes('加价')) && item.id === 'electricity-law-art44') {
+      score += 2;
     }
     return { item, score };
   })
@@ -103,7 +334,6 @@ export function retrieveHousingStatute(queryIntent: string): StatuteItem[] {
     .sort((a, b) => b.score - a.score);
 
   if (scored.length === 0) {
-    // 默认返回最核心的两条押金与损耗底线法规
     return [STATUTE_DB[0], STATUTE_DB[1]];
   }
   return scored.slice(0, 4).map((s) => s.item);
@@ -241,7 +471,7 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: '《中华人民共和国电力法》',
         article: '第四十四条',
-        url: ELECTRICITY_LAW_URL,
+        url: NPC_FLK_URL,
       },
     });
   }
@@ -273,7 +503,7 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: '《中华人民共和国民法典》',
         article: '第七百一十二条',
-        url: CIVIL_CODE_URL,
+        url: NPC_FLK_URL,
       },
     });
   }
@@ -306,7 +536,7 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: '《中华人民共和国民法典》',
         article: '第七百一十条',
-        url: CIVIL_CODE_URL,
+        url: NPC_FLK_URL,
       },
     });
   }

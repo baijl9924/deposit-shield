@@ -45,43 +45,43 @@ export function buildAlipayTrustCard(params: {
   if (params.kind === 'alipay_receipt_guide') {
     return {
       kind: 'alipay_receipt_guide',
-      title: '支付宝《转账电子回单》取证引导（人工确认卡）',
-      badge: 'Human-in-the-Loop · 免费取证',
+      title: '支付宝《转账电子回单》取证指引',
+      badge: '支付宝官方免费取证',
       summary:
-        '通过支付宝官方免费导出带电子签章的转账回单 PDF，是 12345 房管核查与 50 元小额诉讼中最具效力的支付凭证（绝不涉及任何自动扣款或授权扣费）。',
+        '在支付宝免费导出带电子签章的转账回单 PDF，是 12345 核查和 50 元小额诉讼最硬的付款凭据（全程不涉及任何扣费或授权）。',
       requiresUserConfirmation: true,
       freeService: true,
       city: params.city || '当地',
       steps: [
-        '1. 打开支付宝 → 我的 → 账单，搜索房东或托管公司收款账号。',
-        '2. 点开当笔“租房押金/房租”转账详情 → 点击「申请电子回单」。',
-        '3. 勾选“展示收款方实名信息”并下载带支付宝电子签章的 PDF 原件留存。',
+        '1. 打开支付宝 → 我的 → 账单，搜房东或托管公司名字。',
+        '2. 点开当笔“押金/房租”转账详情 → 点「申请电子回单」。',
+        '3. 勾选“展示收款方实名信息”，下载带电子签章的 PDF 原件留好。',
       ],
-      confirmLabel: '本人确认 · 标记已加入取证清单',
-      cancelLabel: '稍后处理',
+      confirmLabel: '加入本案取证清单',
+      cancelLabel: '先不用',
     };
   }
 
   const fallbackTemplate =
     params.supplementAgreement ||
     params.litigationTableText ||
-    `《租房防坑与押金返还补充协议（公益免费模板）》\n1. 依据《民法典》第710条，正常居住自然损耗免予赔偿。\n2. 依据2025国务院812号令第10条，退租结清水电后3个工作日内原路全额退还押金${params.depositAmount ? `（¥${params.depositAmount}）` : ''}。\n3. 非人为家电故障由甲方48小时内免费维修。`;
+    `《租房防坑与押金返还补充协议（免费模板）》\n1. 依据《民法典》第710条，正常居住自然损耗免予赔偿。\n2. 依据2025国务院812号令第10条，退租结清水电后3个工作日内原路全额退还押金${params.depositAmount ? `（¥${params.depositAmount}）` : ''}。\n3. 非人为家电故障由甲方48小时内免费维修。`;
 
   return {
     kind: 'legal_template_confirm',
-    title: '公益免费法律文书模板 · 人工确认导出卡（沙箱）',
-    badge: '公益免费 · 仅作参考非律师代理',
+    title: '核对并复制《维权文书模板》',
+    badge: '免费公益模板 · 仅供参考',
     summary:
-      '已按本案核心事实生成公益免费版《补充协议 / 起诉要素表》，需您本人核对关键数值并手动确认后复制留存，系统绝不代为提交或产生任何费用。',
+      '已按你这套房的具体情况套好免费版《补充协议 / 起诉要素表》，你核对一下金额和条款后就能一键复制留底。',
     requiresUserConfirmation: true,
     freeService: true,
     city: params.city || '当地',
     templateTitle: params.supplementAgreement
-      ? '签约防坑《缺失条款补充协议》'
+      ? '签约前《缺失条款补充协议》'
       : '人民法院在线服务《小额诉讼起诉要素表》',
     templateContent: fallbackTemplate,
-    confirmLabel: '本人核对确认 · 解锁一键复制',
-    cancelLabel: '暂不导出',
+    confirmLabel: '核对无误，解锁复制',
+    cancelLabel: '暂不需要',
   };
 }
 
@@ -345,7 +345,7 @@ export async function runAutonomousDepositAgent(
     // 1. 严重缺参：仅模糊求助（例如“房东乱扣我押金怎么办”但既无城市也无扣款项和金额）
     if (hasCounterSignal && !hasAuditSignal && !hasDeductionDetail && !hasExplicitCity) {
       await execClarify({
-        question: '我马上帮你做反杀方案和 12345 工单！先补充 2 个关键点（点下方快捷项或直接打字即可）：所在城市 + 房东扣款理由与金额？',
+        question: '先补两句，马上给你出话术和 12345 工单：你在哪个城市，房东拿什么理由扣多少钱？',
         missingSlots: ['city', 'claimed_deduction', 'dispute_items'],
         quickOptions: [
           {
@@ -362,12 +362,12 @@ export async function runAutonomousDepositAgent(
           },
         ],
       });
-      return '别慌，依据 2025 国务院 812 号令《住房租赁条例》第 10 条，正常居住损耗免赔且无正当理由不得扣押金。告诉我你的城市和房东具体扣款项/金额，我立刻生成专属三档话术与 12345 工单。';
+      return '别慌，按 2025《住房租赁条例》第 10 条，正常居住损耗不用赔，房东没正当理由不能扣押金。告诉我你在哪个城市、房东具体扣什么和扣多少，我马上出话术和 12345 工单。';
     }
 
     if (!hasAuditSignal && !hasCounterSignal && !hasRoleplaySignal && !hasQuickTariffSignal && !hasEvidenceSignal) {
       await execClarify({
-        question: '我是押金盾租房维权智能体。发我合同照片/条款、房东扣款聊天记录，或直接选一个常见场景立刻开始：',
+        question: '把合同条款、房东扣款聊天记录发给我，或直接点下面最像你的情况：',
         missingSlots: ['intent'],
         quickOptions: [
           {
@@ -384,7 +384,7 @@ export async function runAutonomousDepositAgent(
           },
         ],
       });
-      return '随时可以发我租房合同、退租扣款理由或水电费单价，我会自动组合排雷、取证与陪练工具帮你守住押金。';
+      return '把租房合同、退租扣款聊天记录或水电单价发我，我帮你查清楚怎么谈、怎么留证。';
     }
 
     // 2. 自动串联执行命中的全部工具（支持同一对话内：合同排雷 → 证据固化 → 陪练演练）
@@ -394,7 +394,7 @@ export async function runAutonomousDepositAgent(
     if (hasAuditSignal) {
       await execAudit({ userQuery: input.query, contractText: input.contractText || input.query });
     }
-    if (hasCounterSignal) {
+    if (hasCounterSignal && (!hasAuditSignal || /提灯定损|扣我|要扣|克扣/.test(input.query))) {
       await execCounter({ disputeContext: q });
     }
     if (hasEvidenceSignal || hasCounterSignal) {
@@ -431,11 +431,11 @@ export async function runAutonomousDepositAgent(
           : `${utilityTariff.city}参考标准：${utilityTariff.officialRangeLabel}。`
       );
     }
-    if (roleplayResult) parts.push(`实战陪练已同步启动：${roleplayResult.coachTip}`);
+    if (roleplayResult) parts.push(`模拟房东演练已就绪：${roleplayResult.coachTip}`);
     if (alipayTrustCards.length > 0) {
-      parts.push(`已装配 ${alipayTrustCards.length} 张免费公益人工确认卡（电子回单取证 / 法律文书模板），请在下方核对后手动确认。`);
+      parts.push('支付宝电子回单取证指引和免费文书模板已放进下方标签里，核对后就能直接用。');
     }
-    return parts.join('\n') || '已完成分析，请查看下方交互卡片。';
+    return parts.join('\n') || '核查好了，直接在下方单据里查看和操作。';
   };
 
   let replyText = '';

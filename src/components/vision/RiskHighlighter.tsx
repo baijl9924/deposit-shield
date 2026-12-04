@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AlertTriangle, Copy, Check, ExternalLink } from 'lucide-react';
+import { Copy, Check, ExternalLink } from 'lucide-react';
 import { RedBoxAnnotation } from '@/lib/types';
 import { copyToClipboard } from '@/lib/clipboard';
 
@@ -11,8 +11,7 @@ interface RiskHighlighterProps {
 }
 
 /**
- * 合同原图红框高亮 + 大白话批注叠加组件
- * 使用服务端 OCR 归一化坐标（0..1000）精确定位，避免 VLM 漂移和 Canvas 长图 OOM
+ * 合同原图朱红红框定位与条款拆解（Persimmon Edition 档案标注风）
  */
 export function RiskHighlighter({ imageUrl, annotations }: RiskHighlighterProps) {
   const [activeId, setActiveId] = useState<string>(annotations[0]?.id || '');
@@ -29,11 +28,11 @@ export function RiskHighlighter({ imageUrl, annotations }: RiskHighlighterProps)
   };
 
   return (
-    <div className="space-y-3">
-      {/* 原图红框叠加视图 */}
-      <div className="relative overflow-hidden rounded-xl border border-rose-200 bg-slate-900/5">
+    <div>
+      {/* 合同纸面原图 + 朱红红框定位 */}
+      <div className="relative border border-line-strong bg-paper">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={imageUrl} alt="已脱敏合同原图" className="block w-full h-auto" />
+        <img src={imageUrl} alt="已涂黑隐私的租房合同原图" className="block h-auto w-full" />
 
         {annotations.map((ann, idx) => {
           if (!ann.bbox) return null;
@@ -48,101 +47,117 @@ export function RiskHighlighter({ imageUrl, annotations }: RiskHighlighterProps)
                 top: `${ann.bbox.y / 10}%`,
                 width: `${ann.bbox.w / 10}%`,
                 height: `${ann.bbox.h / 10}%`,
+                transition:
+                  'background-color 140ms ease, border-color 140ms ease, opacity 140ms ease',
               }}
-              className={`absolute rounded border-2 text-left transition-all ${
+              className={`absolute border-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal ${
                 isSelected
-                  ? 'border-rose-600 bg-rose-500/20 ring-2 ring-rose-400/70'
-                  : 'border-rose-500/80 bg-rose-500/10 hover:bg-rose-500/20'
+                  ? 'z-10 border-seal bg-seal/15'
+                  : 'border-seal/70 bg-seal/5 opacity-80'
               }`}
-              aria-label={ann.clauseTitle}
+              aria-label={`查看第 ${idx + 1} 处风险：${ann.clauseTitle}`}
+              aria-pressed={isSelected}
             >
-              <span className="absolute -top-3 left-0 inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
-                坑 {idx + 1}
+              <span
+                className={`absolute -top-3.5 left-0 inline-flex items-center px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white ${
+                  isSelected ? 'bg-seal' : 'bg-ink/85'
+                }`}
+              >
+                第 {idx + 1} 处
               </span>
             </button>
           );
         })}
       </div>
 
-      {/* 快捷风险切换胶囊 */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {annotations.map((ann, idx) => (
-          <button
-            key={ann.id}
-            type="button"
-            onClick={() => setActiveId(ann.id)}
-            className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-              ann.id === activeItem?.id
-                ? 'bg-rose-600 text-white shadow-sm'
-                : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-            }`}
-          >
-            坑 {idx + 1} · {ann.clauseTitle.replace(/^.*?：/, '')}
-          </button>
-        ))}
+      {/* 风险条款索引条 */}
+      <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+        {annotations.map((ann, idx) => {
+          const selected = ann.id === activeItem?.id;
+          return (
+            <button
+              key={ann.id}
+              type="button"
+              onClick={() => setActiveId(ann.id)}
+              className={`ds-pressable shrink-0 border px-2.5 py-1.5 text-xs font-medium ${
+                selected
+                  ? 'border-ink bg-ink text-card'
+                  : 'border-line-strong bg-card text-ink-soft'
+              }`}
+            >
+              <span className="mr-1 font-mono text-[11px]">{idx + 1}.</span>
+              {ann.clauseTitle.replace(/^.*?：/, '')}
+            </button>
+          );
+        })}
       </div>
 
-      {/* 当前选中红框的大白话解读 + 住建示范合同 Diff */}
+      {/* 当前选中条款详情（点线分栏，纸面清晰） */}
       {activeItem && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3.5 text-sm">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-1.5 font-semibold text-rose-700">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span>{activeItem.clauseTitle}</span>
-            </div>
-            <span className="shrink-0 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-              {activeItem.severity === 'high' ? '高危红旗' : '中危暗坑'}
+        <div className="mt-3 border-t border-dashed border-line-strong pt-3.5 text-sm">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="font-serif text-[15px] font-bold text-ink">{activeItem.clauseTitle}</h3>
+            <span
+              className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                activeItem.severity === 'high'
+                  ? 'border-seal bg-persimmon-wash text-seal'
+                  : 'border-line-strong bg-paper text-ink-soft'
+              }`}
+            >
+              {activeItem.severity === 'high' ? '高危条款' : '需留意'}
             </span>
           </div>
 
-          <div className="mt-2 rounded-lg bg-white p-2.5 text-xs text-slate-800 shadow-sm">
-            <span className="font-semibold text-rose-600">大白话翻译：</span>
-            {activeItem.plainVernacular}
-          </div>
-
-          <div className="mt-2.5 grid gap-2 text-xs">
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 text-emerald-950">
-              <div className="font-semibold text-emerald-800">住建部示范合同 Diff</div>
-              <p className="mt-1 leading-relaxed">{activeItem.standardDiff.modelContractClause}</p>
-              <p className="mt-1 font-medium text-rose-700">
-                偏离点：{activeItem.standardDiff.deviationSummary}
-              </p>
+          <dl className="mt-3 divide-y divide-dotted divide-line-strong text-xs">
+            <div className="py-2.5">
+              <dt className="font-semibold text-ink">大白话意思</dt>
+              <dd className="mt-1 leading-relaxed text-ink-soft">{activeItem.plainVernacular}</dd>
             </div>
-
-            <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-alipay-700">发给房东/中介的修改话术</span>
+            <div className="py-2.5">
+              <dt className="font-semibold text-ink">住建部示范合同对照</dt>
+              <dd className="mt-1 leading-relaxed text-ink-soft">
+                {activeItem.standardDiff.modelContractClause}
+              </dd>
+              <dd className="mt-1 font-medium text-seal">
+                偏差：{activeItem.standardDiff.deviationSummary}
+              </dd>
+            </div>
+            <div className="py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-semibold text-ink">发给房东或中介的修改话术</dt>
                 <button
                   type="button"
                   onClick={() => handleCopy(activeItem.negotiationScript, activeItem.id)}
-                  className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-[11px] font-medium text-alipay-600 shadow-sm"
+                  className="ds-btn-primary inline-flex min-h-[30px] items-center gap-1 px-2.5 py-1 text-xs font-bold"
                 >
                   {copiedId === activeItem.id ? (
                     <>
-                      <Check className="h-3 w-3" /> 已复制
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" /> 已复制修改话术
                     </>
                   ) : (
                     <>
-                      <Copy className="h-3 w-3" /> 复制话术
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" /> 复制修改话术
                     </>
                   )}
                 </button>
               </div>
-              <p className="mt-1.5 leading-relaxed text-slate-700">{activeItem.negotiationScript}</p>
+              <dd className="mt-2 border border-dashed border-line-strong bg-paper p-3 text-[13px] leading-relaxed text-ink">
+                {activeItem.negotiationScript}
+              </dd>
             </div>
-          </div>
+          </dl>
 
-          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
-            <span>
-              法条依据：{activeItem.statuteRef.title} {activeItem.statuteRef.article}
+          <div className="mt-1 flex items-center justify-between gap-2 border-t border-dotted border-line-strong pt-2.5 text-xs text-ink-soft">
+            <span className="truncate font-mono text-[11px]">
+              依据：{activeItem.statuteRef.title} {activeItem.statuteRef.article}
             </span>
             <a
               href={activeItem.statuteRef.url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-0.5 text-alipay-600 underline"
+              className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-medium text-forest underline underline-offset-2"
             >
-              官方溯源 <ExternalLink className="h-3 w-3" />
+              法规原文 <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
           </div>
         </div>

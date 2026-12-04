@@ -9,18 +9,43 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        alipay: {
-          50: '#eef6ff',
-          100: '#d9ebff',
-          500: '#1677ff',
-          600: '#0958d9',
-          700: '#003eb3',
+        paper: {
+          DEFAULT: '#F7F2E9',
+          deep: '#EFE7D8',
         },
-        shield: {
-          danger: '#e11d48',
-          warn: '#d97706',
-          safe: '#059669',
+        card: '#FDFAF4',
+        ink: {
+          DEFAULT: '#1C1917',
+          soft: '#57534E',
+          faint: '#A8A29E',
         },
+        persimmon: {
+          DEFAULT: '#E05A2B',
+          deep: '#B23F1C',
+          wash: 'rgba(224, 90, 43, 0.10)',
+        },
+        seal: '#C93A1D',
+        forest: {
+          DEFAULT: '#2F6B3A',
+          wash: 'rgba(47, 107, 58, 0.08)',
+        },
+        line: {
+          DEFAULT: 'rgba(28, 25, 23, 0.14)',
+          strong: 'rgba(28, 25, 23, 0.35)',
+        },
+      },
+      fontFamily: {
+        serif: ['"Noto Serif SC"', '"Songti SC"', '"STZhongsong"', 'Georgia', 'serif'],
+        sans: [
+          '"Noto Sans SC"',
+          '"PingFang SC"',
+          '"Hiragino Sans GB"',
+          '"Microsoft YaHei"',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          'sans-serif',
+        ],
+        mono: ['"IBM Plex Mono"', '"SFMono-Regular"', 'ui-monospace', 'Consolas', 'monospace'],
       },
     },
   },

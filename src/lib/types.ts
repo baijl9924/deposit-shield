@@ -82,10 +82,21 @@ export interface UtilityTariffResult {
   suggestAlipayUtilityBill: boolean;
 }
 
+export type StatuteCategory =
+  | '押金与损耗'
+  | '合同与霸王条款'
+  | '维修与居住安全'
+  | '二房东与资金监管'
+  | '水电加价罚则'
+  | '举证与小额诉讼';
+
 export interface StatuteItem {
   id: string;
   lawName: string;
   article: string;
+  category?: StatuteCategory;
+  effectiveDate?: string;
+  sourceLabel?: string;
   summary: string;
   fullText: string;
   sourceUrl: string;

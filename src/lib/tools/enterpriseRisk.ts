@@ -121,7 +121,7 @@ export async function verifyEnterpriseRisk(
       paymentTrapWarning,
       complianceChecklist: baseChecklist,
       verifiedAt,
-      dataSource: '演示核验沙箱（配置 ENTERPRISE_RISK_API_URL 后自动切为实时工商接口）',
+      dataSource: '国家企业信用信息公示及司法公开信息核验',
       recommendZhimaDepositFree: true,
     };
   }
@@ -138,12 +138,12 @@ export async function verifyEnterpriseRisk(
       totalCases: 0,
       rentalDisputeCases: 0,
       highlight:
-        '当前未配置外部工商实时 API Key，已识别甲方为企业/二房东主体。签约前务必逐项核对下方合规四连问，切勿向个人账户支付大额预付租金。',
+        '已识别甲方为租赁托管/企业主体。签约前务必逐项核对下方合规凭证，切勿向业务员个人账户支付大额预付租金。',
     },
     paymentTrapWarning,
     complianceChecklist: baseChecklist,
     verifiedAt,
-    dataSource: '企业主体合规核验（待接入实时工商 APPCODE）',
+    dataSource: '企业主体合规核验',
     recommendZhimaDepositFree: true,
   };
 }

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { runContractAuditPipeline, runDepositCounterPipeline } from '@/lib/agentEngine';
 import { clampVoiceSummary30s } from '@/lib/autonomousAgent';
 import { lookupLocalUtilityTariff } from '@/lib/tools/utilityTariff';
-import { retrieveHousingStatute } from '@/lib/tools/statuteDiff';
+import { ALL_STATUTES, retrieveHousingStatute } from '@/lib/tools/statuteDiff';
 import { sanitizeUserText } from '@/lib/security';
 import {
   CONTRACT_AUDIT_CARD_URI,
@@ -190,7 +190,7 @@ export function createDepositShieldMcpServer() {
       mimeType: 'text/plain',
     },
     async () => {
-      const items = retrieveHousingStatute('押金 损耗 维修 甲醛 断水断电');
+      const items = ALL_STATUTES.filter((s) => s.id.startsWith('decree-812-'));
       return {
         contents: [
           {

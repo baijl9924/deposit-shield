@@ -2,10 +2,47 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --paper: #F7F2E9;
+  --paper-deep: #EFE7D8;
+  --card: #FDFAF4;
+  --ink: #1C1917;
+  --ink-soft: #57534E;
+  --ink-faint: #A8A29E;
+  --line: rgba(28, 25, 23, 0.14);
+  --line-strong: rgba(28, 25, 23, 0.35);
+  --persimmon: #E05A2B;
+  --persimmon-deep: #B23F1C;
+  --persimmon-wash: rgba(224, 90, 43, 0.10);
+  --seal: #C93A1D;
+  --forest: #2F6B3A;
+  --forest-wash: rgba(47, 107, 58, 0.08);
+
+  --serif: 'Noto Serif SC', 'Songti SC', 'STZhongsong', Georgia, serif;
+  --sans: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, sans-serif;
+  --mono: 'IBM Plex Mono', 'SFMono-Regular', ui-monospace, Consolas, monospace;
+
+  /* 120Hz Motion tokens */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 140ms;
+  --dur-ui: 180ms;
+  --dur-sheet: 260ms;
+}
+
 html,
 body {
-  background-color: #e9eef5;
-  color: #0f172a;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 27px, rgba(28, 25, 23, 0.032) 27px 28px),
+    repeating-linear-gradient(90deg, transparent 0 27px, rgba(28, 25, 23, 0.032) 27px 28px);
 }
 
 @media (pointer: fine) {
@@ -14,11 +51,210 @@ body {
   }
 }
 
+/* Persimmon Edition sidebar perforated seam */
+.ds-sidebar {
+  position: relative;
+  background: var(--paper-deep);
+  border-right: 1px solid var(--line-strong);
+}
+
+.ds-sidebar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -1px;
+  bottom: 0;
+  width: 1px;
+  background: repeating-linear-gradient(to bottom, var(--ink) 0 6px, transparent 6px 12px);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* Panel title with 8px persimmon square lead */
+.ds-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--serif);
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.5px;
+}
+
+.ds-panel-title::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  background: var(--persimmon);
+}
+
+/* Woodblock persimmon CTA: static 3px ink shadow, composite-only press transform */
+.ds-btn-primary {
+  background-color: var(--persimmon);
+  color: #ffffff;
+  border: 1px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color 140ms ease,
+    opacity 140ms ease;
+}
+
+.ds-btn-primary:active:not(:disabled) {
+  transform: translate3d(1.5px, 1.5px, 0);
+}
+
+/* Ink secondary solid button */
+.ds-btn-ink {
+  background-color: var(--ink);
+  color: var(--card);
+  border: 1px solid var(--ink);
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color 140ms ease,
+    opacity 140ms ease;
+}
+
+.ds-btn-ink:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Crisp ivory paper button */
+.ds-btn-paper {
+  background-color: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+.ds-btn-paper:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Generic pressable (composite transform + color only) */
+.ds-pressable {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+.ds-pressable:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ds-btn-primary:hover:not(:disabled) {
+    background-color: var(--persimmon-deep);
+  }
+  .ds-btn-ink:hover:not(:disabled) {
+    background-color: #2c2724;
+  }
+  .ds-btn-paper:hover:not(:disabled) {
+    border-color: var(--ink);
+    background-color: var(--paper-deep);
+  }
+  .ds-hover-row:hover {
+    background-color: rgba(28, 25, 23, 0.04);
+  }
+  .ds-hover-proto:hover {
+    border-color: var(--persimmon);
+    background-color: #ffffff;
+  }
+}
+
+/* Archival circular ink stamp (used for preset cards) */
+.ds-proto-stamp {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: 1.5px solid var(--seal);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 13px;
+  color: var(--seal);
+  transform: rotate(-8deg);
+  user-select: none;
+}
+
+/* Straight underline tab indicator (GPU transform only) */
+.ds-tab-bar {
+  transition: transform var(--dur-ui) var(--ease-in-out);
+}
+
+/* Interruptible sheet & modal overlay */
+.ds-sheet-backdrop {
+  transition: opacity 200ms var(--ease-out), visibility 200ms var(--ease-out);
+}
+
+.ds-sheet-panel {
+  transition: transform var(--dur-sheet) var(--ease-drawer), opacity 190ms var(--ease-out);
+}
+
+.ds-sheet-backdrop[data-open='false'] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ds-sheet-backdrop[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.ds-sheet-backdrop[data-open='false'] .ds-sheet-panel {
+  transform: translateY(100%);
+  opacity: 0.92;
+}
+
+.ds-sheet-backdrop[data-open='true'] .ds-sheet-panel {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+@media (min-width: 640px) {
+  .ds-sheet-panel {
+    transition: transform 200ms var(--ease-out), opacity 180ms var(--ease-out);
+  }
+  .ds-sheet-backdrop[data-open='false'] .ds-sheet-panel {
+    transform: scale(0.97) translateY(6px);
+    opacity: 0;
+  }
+  .ds-sheet-backdrop[data-open='true'] .ds-sheet-panel {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Reduced motion: drop spatial transforms, keep gentle opacity cues */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  .ds-pressable:active:not(:disabled),
+  .ds-btn-primary:active:not(:disabled),
+  .ds-btn-ink:active:not(:disabled),
+  .ds-btn-paper:active:not(:disabled) {
+    transform: none;
+    opacity: 0.85;
+  }
+  .ds-sheet-backdrop[data-open='false'] .ds-sheet-panel,
+  .ds-sheet-backdrop[data-open='true'] .ds-sheet-panel {
+    transform: none;
+  }
+  .ds-sheet-panel,
+  .ds-sheet-backdrop,
+  .ds-tab-bar {
+    transition: opacity 150ms ease, visibility 150ms ease;
   }
 }

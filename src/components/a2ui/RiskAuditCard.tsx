@@ -1,25 +1,59 @@
 'use client';
 
-import React, { useState } from 'react';
-import {
-  Building2,
-  Zap,
-  FilePlus2,
-  Copy,
-  Check,
-  ShieldAlert,
-  ExternalLink,
-  Camera,
-  Download,
-  AlertOctagon,
-} from 'lucide-react';
-import { AuditBundle } from '@/lib/types';
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, Download, ExternalLink, Volume2, VolumeX } from 'lucide-react';
+import { AlipayTrustCardData, AuditBundle, RoleplayResult } from '@/lib/types';
 import { copyToClipboard } from '@/lib/clipboard';
 import { RiskHighlighter } from '../vision/RiskHighlighter';
+import { AlipayTrustCard } from './AlipayTrustCard';
 
-export function RiskAuditCard({ bundle }: { bundle: AuditBundle }) {
+type AuditTabKey = 'clauses' | 'landlord' | 'addendum' | 'evidence';
+
+interface RiskAuditCardProps {
+  bundle: AuditBundle;
+  voiceSummary30s?: string;
+  isSpeaking?: boolean;
+  onToggleVoice?: () => void;
+  alipayTrustCards?: AlipayTrustCardData[];
+  roleplayResult?: RoleplayResult;
+  onContinueRoleplay?: (replyText: string) => void;
+  onConfirmTrustCard?: (kind: AlipayTrustCardData['kind']) => void;
+}
+
+export function RiskAuditCard({
+  bundle,
+  voiceSummary30s,
+  isSpeaking,
+  onToggleVoice,
+  alipayTrustCards = [],
+  roleplayResult,
+  onContinueRoleplay,
+  onConfirmTrustCard,
+}: RiskAuditCardProps) {
+  const hasEvidenceOrRoleplay = alipayTrustCards.length > 0 || Boolean(roleplayResult);
+  const tabs = useMemo<Array<{ key: AuditTabKey; label: string }>>(() => {
+    const base: Array<{ key: AuditTabKey; label: string }> = [
+      { key: 'clauses', label: bundle.imageUrl ? '红框看坑' : '条款排雷' },
+      { key: 'landlord', label: '水电与房东' },
+      { key: 'addendum', label: '补充协议' },
+    ];
+    if (hasEvidenceOrRoleplay) {
+      base.push({ key: 'evidence', label: '取证与演练' });
+    }
+    return base;
+  }, [bundle.imageUrl, hasEvidenceOrRoleplay]);
+
+  const [activeTab, setActiveTab] = useState<AuditTabKey>('clauses');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [alipayTip, setAlipayTip] = useState<string | null>(null);
+  const [checkedCompliance, setCheckedCompliance] = useState<Record<number, boolean>>({});
+
+  const activeIdx = Math.max(
+    0,
+    tabs.findIndex((t) => t.key === activeTab)
+  );
+  const highCount = bundle.annotations.filter((a) => a.severity === 'high').length;
+  const isHighAlert = bundle.enterpriseRisk?.riskLevel === 'high' || highCount >= 2;
 
   const copyText = async (text: string, key: string) => {
     const ok = await copyToClipboard(text);
@@ -34,7 +68,7 @@ export function RiskAuditCard({ bundle }: { bundle: AuditBundle }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = '租房合同缺失条款补充协议.txt';
+    a.download = '租房合同补充协议.txt';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -45,242 +79,429 @@ export function RiskAuditCard({ bundle }: { bundle: AuditBundle }) {
       window.location.href = scheme;
     } else {
       setAlipayTip(fallbackHint);
-      setTimeout(() => setAlipayTip(null), 5000);
+      setTimeout(() => setAlipayTip(null), 5500);
     }
   };
 
   return (
-    <div className="space-y-3">
-      {alipayTip && (
-        <div className="rounded-xl border border-blue-200 bg-alipay-50 px-3 py-2 text-xs text-alipay-700 shadow-sm">
-          <strong>支付宝端内直达提示：</strong>
-          {alipayTip}
+    <article aria-label="租房合同排雷单" className="border border-line-strong bg-card">
+      {/* 顶栏核查结论（Persimmon Edition 档案批注头） */}
+      <div className="px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono text-[11px] tracking-wider text-ink-soft">
+            {bundle.extractedMeta?.city || '租房'} · 签约前合同排雷单
+          </span>
+          <span
+            className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+              isHighAlert
+                ? 'border-seal bg-persimmon-wash text-seal'
+                : 'border-line-strong bg-paper text-ink'
+            }`}
+          >
+            {isHighAlert ? '高风险 · 建议改条款后再签' : '建议补签补充协议'}
+          </span>
         </div>
-      )}
 
-      {/* 1. 企业/二房东工商、涉诉与长收短付预警卡 */}
-      {bundle.enterpriseRisk && !bundle.enterpriseRisk.isIndividualLandlord && (
-        <div
-          className={`rounded-2xl border p-3.5 shadow-sm ${
-            bundle.enterpriseRisk.riskLevel === 'high'
-              ? 'border-rose-300 bg-rose-50/70'
-              : 'border-amber-200 bg-amber-50/60'
-          }`}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2 font-semibold text-slate-900">
-              <Building2 className="h-4 w-4 text-rose-600" />
-              <span className="text-sm">{bundle.enterpriseRisk.companyName}</span>
-            </div>
-            <span className="shrink-0 rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white">
-              {bundle.enterpriseRisk.registrationStatus}
+        <h2 className="mt-2 font-serif text-[21px] font-bold leading-snug text-ink tabular-nums">
+          发现 <span className="text-seal">{bundle.annotations.length}</span> 处风险条款，缺少{' '}
+          <span className="text-persimmon-deep">{bundle.missingClauses.length}</span> 项保护约定
+        </h2>
+
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+          {bundle.utilityTariff?.isOvercharged && (
+            <span className="font-semibold tabular-nums text-seal">
+              水电违规加价，年约多花 ¥
+              {bundle.utilityTariff.estimatedYearlyOvercharge.toLocaleString()}
             </span>
-          </div>
-
-          <p className="mt-2 text-xs leading-relaxed text-slate-700">
-            {bundle.enterpriseRisk.lawsuitSummary.highlight}
-          </p>
-
-          {bundle.enterpriseRisk.paymentTrapWarning && (
-            <div className="mt-2 flex items-start gap-1.5 rounded-xl bg-rose-600/10 p-2.5 text-xs font-medium text-rose-900">
-              <AlertOctagon className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-              <span>{bundle.enterpriseRisk.paymentTrapWarning}</span>
-            </div>
           )}
-
-          {bundle.enterpriseRisk.abnormalRecords.length > 0 && (
-            <ul className="mt-2 space-y-1 rounded-lg bg-white/80 p-2 text-[11px] text-rose-800">
-              {bundle.enterpriseRisk.abnormalRecords.map((rec, i) => (
-                <li key={i}>• {rec}</li>
-              ))}
-            </ul>
+          {bundle.enterpriseRisk && !bundle.enterpriseRisk.isIndividualLandlord && (
+            <span className="text-ink-soft">
+              出租方：{bundle.enterpriseRisk.companyName}（{bundle.enterpriseRisk.registrationStatus}
+              ）
+            </span>
           )}
+        </div>
 
-          {bundle.enterpriseRisk.complianceChecklist.length > 0 && (
-            <div className="mt-2 rounded-lg bg-white/90 p-2.5 text-[11px] text-slate-700">
-              <div className="font-semibold text-slate-900">签约前必须向二房东核验（812号令）：</div>
-              <ul className="mt-1 space-y-0.5">
-                {bundle.enterpriseRisk.complianceChecklist.map((item, i) => (
-                  <li key={i}>✓ {item}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {bundle.enterpriseRisk.recommendZhimaDepositFree && (
-            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-alipay-50 px-3 py-2 text-xs">
-              <span className="font-medium text-alipay-700">
-                二房东高风险？优先切换「芝麻信用免押租房」避坑
-              </span>
+        {bundle.enterpriseRisk?.paymentTrapWarning && (
+          <div className="mt-3 border-t border-dashed border-line-strong pt-3 text-xs leading-relaxed text-ink">
+            <p>
+              <strong className="font-bold text-seal">资金风险提示：</strong>
+              {bundle.enterpriseRisk.paymentTrapWarning}
+            </p>
+            {bundle.enterpriseRisk.recommendZhimaDepositFree && (
               <button
                 type="button"
                 onClick={() =>
                   handleAlipayAction(
                     'alipays://platformapi/startapp?appId=20000067',
-                    '请在支付宝首页搜索「芝麻信用免押租房」，优先选择支持免押金与资金监管的合规房源。'
+                    '打开支付宝首页搜「芝麻信用免押租房」，优先看支持免押和资金监管的房源。'
                   )
                 }
-                className="shrink-0 rounded-lg bg-alipay-500 px-2.5 py-1 text-[11px] font-semibold text-white"
+                className="ds-btn-paper mt-2 inline-flex min-h-[32px] items-center px-3 py-1 text-xs font-semibold text-persimmon-deep"
               >
-                去免押选房
-              </button>
-            </div>
-          )}
-
-          <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
-            <span>来源：{bundle.enterpriseRisk.dataSource}</span>
-            <span>核验时间：{bundle.enterpriseRisk.verifiedAt}</span>
-          </div>
-        </div>
-      )}
-
-      {/* 2. 当地 25 城官方水电双价核查卡 */}
-      {bundle.utilityTariff && (
-        <div className="rounded-2xl border border-amber-200 bg-white p-3.5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-              <Zap className="h-4 w-4 text-amber-500" />
-              <span>{bundle.utilityTariff.city}官方水电双价核查</span>
-            </div>
-            {bundle.utilityTariff.isOvercharged && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                年约多花 ¥{bundle.utilityTariff.estimatedYearlyOvercharge}
-              </span>
-            )}
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5 text-xs">
-            <div>
-              <div className="text-slate-400">合同约定水电</div>
-              <div className="mt-0.5 text-sm font-bold text-rose-600">
-                电 {bundle.utilityTariff.reportedElectricityRate ?? '-'} 元/度
-                {bundle.utilityTariff.reportedWaterRate
-                  ? ` · 水 ${bundle.utilityTariff.reportedWaterRate} 元/吨`
-                  : ''}
-              </div>
-            </div>
-            <div>
-              <div className="text-slate-400">官方居民参考</div>
-              <div className="mt-0.5 text-xs font-semibold text-emerald-700">
-                {bundle.utilityTariff.officialRangeLabel}
-              </div>
-            </div>
-          </div>
-          <p className="mt-2 text-xs leading-relaxed text-slate-600">
-            {bundle.utilityTariff.policyNote}
-          </p>
-          <div className="mt-2.5 flex items-center justify-between text-[11px]">
-            <a
-              href={bundle.utilityTariff.sourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-alipay-600 underline"
-            >
-              {bundle.utilityTariff.sourceTitle} <ExternalLink className="h-3 w-3" />
-            </a>
-            {bundle.utilityTariff.suggestAlipayUtilityBill && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleAlipayAction(
-                    'alipays://platformapi/startapp?appId=20000193',
-                    '请打开支付宝 →「生活缴费」→ 绑定户号核对国网/供电局官方原始账单，留存差价证据。'
-                  )
-                }
-                className="rounded-lg bg-alipay-50 px-2.5 py-1 font-medium text-alipay-600"
-              >
-                支付宝「生活缴费」核对账单
+                去支付宝看芝麻免押房源
               </button>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* 3. 原图红框高亮 + 示范合同 Diff */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-        <div className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-          <ShieldAlert className="h-4 w-4 text-rose-600" />
-          <span>合同红旗排雷与住建示范文本 Diff</span>
-        </div>
-        {bundle.imageUrl ? (
-          <RiskHighlighter imageUrl={bundle.imageUrl} annotations={bundle.annotations} />
-        ) : (
-          <div className="space-y-2.5">
-            {bundle.annotations.map((ann) => (
-              <div key={ann.id} className="rounded-xl border border-rose-200 bg-rose-50/40 p-3 text-xs">
-                <div className="font-semibold text-rose-700">{ann.clauseTitle}</div>
-                <p className="mt-1 text-slate-800">{ann.plainVernacular}</p>
-                <p className="mt-1 text-emerald-800">示范文本：{ann.standardDiff.modelContractClause}</p>
-              </div>
-            ))}
           </div>
         )}
-      </div>
 
-      {/* 4. 缺失条款双检 + 一键复制/下载《补充协议》 */}
-      <div className="rounded-2xl border border-emerald-200 bg-white p-3.5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-            <FilePlus2 className="h-4 w-4 text-emerald-600" />
-            <span>缺失条款补充协议（永久免费）</span>
-          </div>
-          <div className="flex items-center gap-1.5">
+        {alipayTip && (
+          <p className="mt-2.5 border border-dashed border-line-strong bg-paper px-3 py-2 text-xs text-ink">
+            {alipayTip}
+          </p>
+        )}
+
+        {voiceSummary30s && onToggleVoice && (
+          <div className="mt-3 flex items-center justify-between gap-3 border-t border-dashed border-line-strong pt-3">
+            <p className="line-clamp-2 text-xs leading-relaxed text-ink-soft">
+              <strong className="font-semibold text-ink">30 秒语音版：</strong>
+              {voiceSummary30s}
+            </p>
             <button
               type="button"
-              onClick={downloadSupplement}
-              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700"
+              onClick={onToggleVoice}
+              aria-label={isSpeaking ? '停止语音播报' : '播报 30 秒语音结论'}
+              className="ds-btn-paper inline-flex min-h-[32px] shrink-0 items-center gap-1 px-2.5 py-1 text-xs font-medium"
             >
-              <Download className="h-3.5 w-3.5" /> 导出文本
-            </button>
-            <button
-              type="button"
-              onClick={() => copyText(bundle.supplementAgreement, 'supplement')}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white"
-            >
-              {copiedKey === 'supplement' ? (
+              {isSpeaking ? (
                 <>
-                  <Check className="h-3.5 w-3.5" /> 已复制
+                  <VolumeX className="h-3.5 w-3.5 text-seal" aria-hidden="true" /> 停止
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" /> 复制协议
+                  <Volume2 className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" /> 播报
                 </>
               )}
             </button>
           </div>
-        </div>
-
-        <div className="mt-2 space-y-1.5">
-          {bundle.missingClauses.map((m) => (
-            <div key={m.id} className="rounded-lg bg-amber-50/70 px-2.5 py-2 text-xs">
-              <div className="font-semibold text-amber-900">{m.title}</div>
-              <div className="mt-0.5 text-slate-600">{m.whyImportant}</div>
-            </div>
-          ))}
-        </div>
-
-        <pre className="mt-2.5 whitespace-pre-wrap rounded-xl bg-slate-50 p-3 font-sans text-xs leading-relaxed text-slate-700">
-          {bundle.supplementAgreement}
-        </pre>
-
-        <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1 font-semibold text-alipay-700">
-              <Camera className="h-3.5 w-3.5" />
-              入住当天 1 分钟防坑留证话术包
-            </span>
-            <button
-              type="button"
-              onClick={() => copyText(bundle.handoverScriptPack, 'handover')}
-              className="text-[11px] font-medium text-alipay-600 underline"
-            >
-              {copiedKey === 'handover' ? '已复制' : '复制话术'}
-            </button>
-          </div>
-          <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-slate-700">
-            {bundle.handoverScriptPack}
-          </p>
-        </div>
+        )}
       </div>
-    </div>
+
+      {/* 柿红下划线分区标签 */}
+      <div
+        role="tablist"
+        aria-label="合同核查分区"
+        className="relative flex border-y border-line-strong bg-paper-deep/60"
+      >
+        <div
+          aria-hidden="true"
+          className="ds-tab-bar pointer-events-none absolute bottom-0 left-0 h-[2px] bg-persimmon"
+          style={{
+            width: `${100 / tabs.length}%`,
+            transform: `translateX(${activeIdx * 100}%)`,
+          }}
+        />
+        {tabs.map((tab) => {
+          const selected = tab.key === activeTab;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveTab(tab.key)}
+              className={`min-h-[42px] flex-1 px-2 text-xs font-medium transition-colors ${
+                selected ? 'bg-card font-bold text-ink' : 'text-ink-soft'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 标签正文区 */}
+      <div className="px-4 py-4 sm:px-5">
+        {activeTab === 'clauses' && (
+          <div>
+            {bundle.visionNotice && (
+              <p className="mb-3 border border-dashed border-line-strong bg-paper px-3 py-2 text-xs text-ink-soft">
+                {bundle.visionNotice}
+              </p>
+            )}
+            {bundle.imageUrl ? (
+              <RiskHighlighter imageUrl={bundle.imageUrl} annotations={bundle.annotations} />
+            ) : (
+              <div className="divide-y divide-dotted divide-line-strong">
+                {bundle.annotations.map((ann) => (
+                  <div key={ann.id} className="py-3.5 text-xs first:pt-0 last:pb-0">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-serif text-[14px] font-bold text-ink">
+                        {ann.clauseTitle}
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] font-semibold text-seal">
+                        {ann.severity === 'high' ? '高危' : '留意'}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 leading-relaxed text-ink-soft">{ann.plainVernacular}</p>
+                    <p className="mt-1.5 text-ink">
+                      <span className="font-semibold text-forest">示范合同：</span>
+                      {ann.standardDiff.modelContractClause}
+                    </p>
+                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <span className="truncate text-ink-soft">
+                        修改话术：{ann.negotiationScript}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText(ann.negotiationScript, ann.id)}
+                        className="ds-btn-primary shrink-0 px-2.5 py-1 text-xs font-bold"
+                      >
+                        {copiedKey === ann.id ? '已复制话术' : '复制话术'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'landlord' && (
+          <div className="space-y-5">
+            {bundle.utilityTariff && (
+              <div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="ds-panel-title text-[15px]">
+                    {bundle.utilityTariff.city}居民水电价对照
+                  </h3>
+                  {bundle.utilityTariff.isOvercharged && (
+                    <span className="font-mono text-xs font-semibold tabular-nums text-seal">
+                      年约多收 ¥{bundle.utilityTariff.estimatedYearlyOvercharge}
+                    </span>
+                  )}
+                </div>
+
+                <dl className="mt-2.5 divide-y divide-dotted divide-line-strong border-y border-line-strong text-xs">
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="text-ink-soft">合同约定单价</dt>
+                    <dd className="font-mono font-semibold tabular-nums text-seal">
+                      电 {bundle.utilityTariff.reportedElectricityRate ?? '-'} 元/度
+                      {bundle.utilityTariff.reportedWaterRate
+                        ? ` · 水 ${bundle.utilityTariff.reportedWaterRate} 元/吨`
+                        : ''}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="text-ink-soft">发改委居民标准</dt>
+                    <dd className="font-mono font-semibold tabular-nums text-forest">
+                      {bundle.utilityTariff.officialRangeLabel}
+                    </dd>
+                  </div>
+                </dl>
+
+                <p className="mt-2.5 text-xs leading-relaxed text-ink-soft">
+                  {bundle.utilityTariff.policyNote}
+                </p>
+
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <a
+                    href={bundle.utilityTariff.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-forest underline underline-offset-2"
+                  >
+                    {bundle.utilityTariff.sourceTitle}
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                  {bundle.utilityTariff.suggestAlipayUtilityBill && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleAlipayAction(
+                          'alipays://platformapi/startapp?appId=20000193',
+                          '打开支付宝 →「生活缴费」→ 绑定户号即可核对供电局原始账单，留好差价截图。'
+                        )
+                      }
+                      className="ds-btn-paper px-2.5 py-1 text-xs font-medium"
+                    >
+                      去支付宝生活缴费核账
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {bundle.enterpriseRisk && (
+              <div className="border-t border-dashed border-line-strong pt-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="ds-panel-title text-[15px]">{bundle.enterpriseRisk.companyName}</h3>
+                  <span
+                    className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      bundle.enterpriseRisk.riskLevel === 'high'
+                        ? 'border-seal bg-persimmon-wash text-seal'
+                        : 'border-line-strong bg-paper text-ink-soft'
+                    }`}
+                  >
+                    {bundle.enterpriseRisk.registrationStatus}
+                  </span>
+                </div>
+
+                <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+                  {bundle.enterpriseRisk.lawsuitSummary.highlight}
+                </p>
+
+                {bundle.enterpriseRisk.abnormalRecords.length > 0 && (
+                  <ul className="mt-2 space-y-1 border border-dashed border-seal/45 bg-persimmon-wash p-2.5 text-xs text-ink">
+                    {bundle.enterpriseRisk.abnormalRecords.map((rec, i) => (
+                      <li key={i}>
+                        <span className="font-bold text-seal">异常记录：</span>
+                        {rec}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {bundle.enterpriseRisk.complianceChecklist.length > 0 && (
+                  <div className="mt-3.5">
+                    <div className="text-xs font-bold text-ink">签约前当面核对（可勾选）</div>
+                    <div className="mt-1.5 divide-y divide-dotted divide-line-strong border-t border-dotted border-line-strong">
+                      {bundle.enterpriseRisk.complianceChecklist.map((item, i) => {
+                        const done = Boolean(checkedCompliance[i]);
+                        return (
+                          <label
+                            key={i}
+                            className="flex cursor-pointer items-start gap-2.5 py-2.5 text-xs leading-relaxed"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={done}
+                              onChange={() =>
+                                setCheckedCompliance((prev) => ({ ...prev, [i]: !prev[i] }))
+                              }
+                              className="mt-0.5 h-4 w-4 shrink-0 accent-[#E05A2B]"
+                            />
+                            <span className={done ? 'text-ink-faint' : 'text-ink'}>
+                              {item}
+                              {done && (
+                                <span className="ml-1.5 font-mono text-[10px] text-forest">
+                                  已核对
+                                </span>
+                              )}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-ink-faint">
+                  <span>{bundle.enterpriseRisk.dataSource}</span>
+                  <span className="tabular-nums">{bundle.enterpriseRisk.verifiedAt}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'addendum' && (
+          <div className="space-y-4">
+            <div className="divide-y divide-dotted divide-line-strong">
+              {bundle.missingClauses.map((m) => (
+                <div key={m.id} className="py-2.5 text-xs first:pt-0">
+                  <div className="font-serif font-bold text-ink">{m.title}</div>
+                  <div className="mt-0.5 leading-relaxed text-ink-soft">{m.whyImportant}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-dashed border-line-strong pt-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-serif text-xs font-bold text-ink">
+                  可抄在合同末页的《补充协议》
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={downloadSupplement}
+                    className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1 px-2.5 py-1 text-xs font-medium"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" /> 保存文本
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => copyText(bundle.supplementAgreement, 'supplement')}
+                    className="ds-btn-primary inline-flex min-h-[34px] items-center gap-1 px-3 py-1 text-xs font-bold"
+                  >
+                    {copiedKey === 'supplement' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" /> 已复制补充协议
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" /> 复制补充协议
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+              <pre className="mt-2.5 whitespace-pre-wrap border border-dashed border-line-strong bg-paper p-3 font-sans text-xs leading-relaxed text-ink">
+                {bundle.supplementAgreement}
+              </pre>
+            </div>
+
+            <div className="border-t border-dashed border-line-strong pt-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-serif font-bold text-ink">入住当天发给房东的留证话术</span>
+                <button
+                  type="button"
+                  onClick={() => copyText(bundle.handoverScriptPack, 'handover')}
+                  className="ds-pressable font-medium text-persimmon-deep underline underline-offset-2"
+                >
+                  {copiedKey === 'handover' ? '已复制留证话术' : '复制留证话术'}
+                </button>
+              </div>
+              <p className="mt-2 whitespace-pre-wrap border border-dashed border-line-strong bg-paper p-3 leading-relaxed text-ink">
+                {bundle.handoverScriptPack}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'evidence' && (
+          <div>
+            {roleplayResult && (
+              <section aria-label="模拟房东谈条款" className="pb-4 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="ds-panel-title text-[14px]">模拟房东演练</h3>
+                  <span className="font-mono font-semibold tabular-nums text-ink">
+                    本轮得分 {roleplayResult.score}/100
+                  </span>
+                </div>
+                <p className="mt-2 border border-dashed border-line-strong bg-paper p-3 leading-relaxed text-ink">
+                  {roleplayResult.landlordReply}
+                </p>
+                <p className="mt-2 leading-relaxed text-ink-soft">
+                  <strong className="font-semibold text-ink">拆招建议：</strong>
+                  {roleplayResult.coachTip}
+                </p>
+                {onContinueRoleplay && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onContinueRoleplay(
+                        `继续陪练下一轮：${roleplayResult.suggestedNextReply || ''}`
+                      )
+                    }
+                    className="ds-btn-primary mt-2.5 min-h-[38px] px-4 py-2 text-xs font-bold"
+                  >
+                    用推荐回复继续演练
+                  </button>
+                )}
+              </section>
+            )}
+
+            {alipayTrustCards.map((card, i) => (
+              <AlipayTrustCard
+                key={`${card.kind}-${i}`}
+                card={card}
+                onConfirmed={onConfirmTrustCard}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </article>
   );
 }

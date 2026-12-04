@@ -125,6 +125,10 @@ const ANCHOR_RULES: AnchorRule[] = [
   },
 ];
 
+export const ALL_REPAIR_ANCHORS: MarketRepairAnchor[] = ANCHOR_RULES.map(
+  ({ keywords: _k, ...rest }) => rest
+);
+
 export function extractDynamicRepairAnchors(disputeContext: string): {
   extractedItems: string[];
   anchors: MarketRepairAnchor[];

@@ -1,45 +1,135 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Copy,
-  Check,
-  Scale,
-  FileText,
-  Receipt,
-  Shield,
-  MessageSquareWarning,
-  Swords,
-  ExternalLink,
   BookmarkCheck,
-  PackageCheck,
+  Check,
+  Copy,
+  ExternalLink,
+  SlidersHorizontal,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
-import { CounterBundle, RoleplayResult } from '@/lib/types';
+import { AlipayTrustCardData, CounterBundle, RoleplayResult } from '@/lib/types';
 import { copyToClipboard } from '@/lib/clipboard';
 import { getClientFingerprint } from '@/lib/clientIdentity';
+import { AlipayTrustCard } from './AlipayTrustCard';
+
+type CounterTabKey = 'scripts' | 'breakdown' | 'ticket' | 'roleplay';
+type TierKey = 'gentle' | 'legal' | 'ultimatum';
 
 interface CounterStrategyCardProps {
   bundle: CounterBundle;
   onSaveSnapshot: () => void;
+  voiceSummary30s?: string;
+  isSpeaking?: boolean;
+  onToggleVoice?: () => void;
+  alipayTrustCards?: AlipayTrustCardData[];
+  onConfirmTrustCard?: (kind: AlipayTrustCardData['kind']) => void;
+  onScriptCopied?: () => void;
+  onAmountsChange?: (deposit: number, claimed: number) => void;
 }
 
-export function CounterStrategyCard({ bundle, onSaveSnapshot }: CounterStrategyCardProps) {
-  const [activeTier, setActiveTier] = useState<'gentle' | 'legal' | 'ultimatum'>('gentle');
+const DEADLINE_OPTIONS = ['今天 18:00', '今晚 20:00', '明天 12:00'] as const;
+
+const COUNTER_TABS: Array<{ key: CounterTabKey; label: string }> = [
+  { key: 'scripts', label: '发给房东' },
+  { key: 'breakdown', label: '市价与法条' },
+  { key: 'ticket', label: '12345 工单' },
+  { key: 'roleplay', label: '模拟对线' },
+];
+
+const TIER_TABS: Array<{ key: TierKey; label: string }> = [
+  { key: 'gentle', label: '温和试探' },
+  { key: 'legal', label: '法条施压' },
+  { key: 'ultimatum', label: '终极通牒' },
+];
+
+export function CounterStrategyCard({
+  bundle,
+  onSaveSnapshot,
+  voiceSummary30s,
+  isSpeaking,
+  onToggleVoice,
+  alipayTrustCards = [],
+  onConfirmTrustCard,
+  onScriptCopied,
+  onAmountsChange,
+}: CounterStrategyCardProps) {
+  const baseDeposit = bundle.extractedMeta?.depositAmount || bundle.suggestedSnapshot.deposit || 3000;
+  const baseClaimed =
+    bundle.extractedMeta?.claimedDeduction || bundle.suggestedSnapshot.claimed_deduction || 2200;
+
+  const [activeTab, setActiveTab] = useState<CounterTabKey>('scripts');
+  const [activeTier, setActiveTier] = useState<TierKey>('gentle');
+  const [editingAmounts, setEditingAmounts] = useState(false);
+
+  const [deposit, setDeposit] = useState<number>(baseDeposit);
+  const [claimed, setClaimed] = useState<number>(baseClaimed);
+  const [deadline, setDeadline] = useState<string>('今晚 20:00');
+
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [showTicket, setShowTicket] = useState(false);
-  const [showRoleplay, setShowRoleplay] = useState(false);
   const [roleplayInput, setRoleplayInput] = useState('');
   const [roleplayLog, setRoleplayLog] = useState<
     Array<{ role: 'user' | 'landlord'; text: string; eval?: RoleplayResult }>
   >([]);
   const [roleplayLoading, setRoleplayLoading] = useState(false);
 
-  const currentTier = bundle.tiers.find((t) => t.level === activeTier) || bundle.tiers[0];
+  const safeDeposit = Math.max(100, deposit);
+  const safeClaimed = Math.max(0, Math.min(claimed, safeDeposit));
+  const claimRatio = Math.min(1, safeClaimed / safeDeposit);
+  const allNormalWear = bundle.marketRepairAnchors.every((a) => a.isNormalWear);
 
-  const copyText = async (text: string, key: string) => {
+  const updateDeposit = (nextVal: number) => {
+    const cleanDep = Math.max(100, nextVal);
+    setDeposit(cleanDep);
+    const clampedClaim = Math.max(0, Math.min(claimed, cleanDep));
+    onAmountsChange?.(cleanDep, clampedClaim);
+  };
+
+  const updateClaimed = (nextVal: number) => {
+    const cleanClaim = Math.max(0, Math.min(safeDeposit, nextVal));
+    setClaimed(cleanClaim);
+    onAmountsChange?.(safeDeposit, cleanClaim);
+  };
+
+  const liveTiers = useMemo(() => {
+    const syncText = (raw: string) => {
+      let out = raw;
+      if (safeClaimed !== baseClaimed) {
+        out = out.replaceAll(String(baseClaimed), String(safeClaimed));
+      }
+      if (safeDeposit !== baseDeposit) {
+        out = out.replaceAll(String(baseDeposit), String(safeDeposit));
+      }
+      out = out.replace(/(今天\s*18:00|今天\s*20:00|今晚\s*20:00|明天\s*12:00)/g, deadline);
+      return out;
+    };
+    return bundle.tiers.map((t) => ({ ...t, message: syncText(t.message) }));
+  }, [bundle.tiers, baseClaimed, baseDeposit, safeClaimed, safeDeposit, deadline]);
+
+  const liveTicketDraft = useMemo(() => {
+    let out = bundle.ticket.ticketDraft;
+    if (safeClaimed !== baseClaimed) out = out.replaceAll(String(baseClaimed), String(safeClaimed));
+    if (safeDeposit !== baseDeposit) out = out.replaceAll(String(baseDeposit), String(safeDeposit));
+    return out;
+  }, [bundle.ticket.ticketDraft, baseClaimed, baseDeposit, safeClaimed, safeDeposit]);
+
+  const liveFullPackage = useMemo(() => {
+    let out = bundle.ticket.fullPackageText;
+    if (safeClaimed !== baseClaimed) out = out.replaceAll(String(baseClaimed), String(safeClaimed));
+    if (safeDeposit !== baseDeposit) out = out.replaceAll(String(baseDeposit), String(safeDeposit));
+    return out;
+  }, [bundle.ticket.fullPackageText, baseClaimed, baseDeposit, safeClaimed, safeDeposit]);
+
+  const currentTier = liveTiers.find((t) => t.level === activeTier) || liveTiers[0];
+  const activeTabIdx = COUNTER_TABS.findIndex((t) => t.key === activeTab);
+
+  const copyText = async (text: string, key: string, markChecklist = false) => {
     const ok = await copyToClipboard(text);
     if (ok) {
       setCopiedKey(key);
+      if (markChecklist) onScriptCopied?.();
       setTimeout(() => setCopiedKey(null), 1800);
     }
   };
@@ -68,11 +158,8 @@ export function CounterStrategyCard({ bundle, onSaveSnapshot }: CounterStrategyC
           roleplayRound: round,
           roleplayContext: {
             city: bundle.extractedMeta?.city || bundle.suggestedSnapshot.city,
-            depositAmount:
-              bundle.extractedMeta?.depositAmount || bundle.suggestedSnapshot.deposit,
-            claimedDeduction:
-              bundle.extractedMeta?.claimedDeduction ||
-              bundle.suggestedSnapshot.claimed_deduction,
+            depositAmount: safeDeposit,
+            claimedDeduction: safeClaimed,
             extractedItems: bundle.extractedItems,
             history: historyPayload,
           },
@@ -87,348 +174,552 @@ export function CounterStrategyCard({ bundle, onSaveSnapshot }: CounterStrategyC
           eval: json,
         },
       ]);
+    } catch {
+      setRoleplayLog((prev) => [
+        ...prev,
+        {
+          role: 'landlord',
+          text: '网络波动没发出去，请点一下再试一次。',
+        },
+      ]);
     } finally {
       setRoleplayLoading(false);
     }
   };
 
   return (
-    <div className="space-y-3">
-      {/* 1. 动态拆解争议项 + 市场维修价锚定 */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-            <MessageSquareWarning className="h-4 w-4 text-rose-600" />
-            <span>提灯定损套路拆解 & 市场价锚定</span>
-          </div>
-          <button
-            type="button"
-            onClick={onSaveSnapshot}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-alipay-50 px-2.5 py-1 text-[11px] font-medium text-alipay-600"
+    <article aria-label="退租押金定损裁定单" className="border border-line-strong bg-card">
+      {/* 顶栏金额与定论（Persimmon Edition 档案定损头） */}
+      <div className="px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="truncate font-mono text-[11px] text-ink-soft">
+            {bundle.extractedMeta?.city || '退租'} · {bundle.extractedItems.join(' / ')}
+          </span>
+          <span
+            className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+              allNormalWear
+                ? 'border-forest bg-forest-wash text-forest'
+                : 'border-seal bg-persimmon-wash text-seal'
+            }`}
           >
-            <BookmarkCheck className="h-3 w-3" /> 存为恢复码
-          </button>
+            {allNormalWear ? '自然损耗依法免赔' : '缺乏原始票据依据'}
+          </span>
         </div>
 
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {bundle.extractedItems.map((tag, i) => (
-            <span
-              key={i}
-              className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700"
-            >
-              已锁定争议：{tag}
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-xs font-medium text-ink-soft">可主张追回</span>
+          <span className="font-serif text-[30px] font-black leading-none tabular-nums text-seal">
+            ¥{safeClaimed.toLocaleString()}
+          </span>
+          <span className="whitespace-nowrap font-mono text-xs tabular-nums text-ink-soft">
+            押金总额 ¥{safeDeposit.toLocaleString()}
+          </span>
+        </div>
+
+        {/* 4px 平直双色比例尺（GPU scaleX） */}
+        <div className="mt-3">
+          <div className="flex items-center justify-between font-mono text-[11px]">
+            <span className="tabular-nums text-ink-soft">
+              房东扣款 ¥{safeClaimed.toLocaleString()}（无发票报价）
             </span>
-          ))}
+            <span className="tabular-nums font-medium text-forest">合理参考 ¥0（凭票据实）</span>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full bg-paper-deep">
+            <div
+              className="h-full w-full origin-left bg-seal"
+              style={{
+                transform: `scaleX(${claimRatio})`,
+                transition: 'transform 200ms var(--ease-out)',
+              }}
+            />
+          </div>
         </div>
 
-        <ul className="mt-2 space-y-1 text-xs text-slate-600">
-          {bundle.landlordTricks.map((trick, i) => (
-            <li key={i}>• {trick}</li>
-          ))}
-        </ul>
-
-        <div className="mt-3 space-y-2">
-          {bundle.marketRepairAnchors.map((anchor, i) => (
-            <div key={i} className="rounded-xl bg-slate-50 p-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-900">{anchor.item}</span>
-                {anchor.isNormalWear && (
-                  <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                    自然损耗免赔
-                  </span>
-                )}
-              </div>
-              <div className="mt-1 text-rose-600">房东套路：{anchor.landlordClaim}</div>
-              <div className="mt-0.5 font-medium text-emerald-700">
-                合理锚定：{anchor.reasonableRange}
-              </div>
-              <div className="mt-0.5 text-[11px] text-slate-500">底线：{anchor.legalRule}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* 2. 三档反制话术切换卡 + 4维评分陪练 */}
-      <div className="rounded-2xl border border-blue-200 bg-white p-3.5 shadow-sm">
-        <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-          <Scale className="h-4 w-4 text-alipay-500" />
-          <span>三档实战反制话术（按你被扣项目动态定制）</span>
-        </div>
-
-        <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-medium">
+        {/* 轻量操作条：微调金额 / 语音播报 / 存案件夹 */}
+        <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs">
           <button
             type="button"
-            onClick={() => setActiveTier('gentle')}
-            className={`rounded-lg py-1.5 transition ${
-              activeTier === 'gentle' ? 'bg-white text-alipay-600 shadow-sm' : 'text-slate-600'
-            }`}
+            onClick={() => setEditingAmounts((v) => !v)}
+            aria-expanded={editingAmounts}
+            className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1.5 px-2.5 py-1 font-medium"
           >
-            温和试探
+            <SlidersHorizontal className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" />
+            <span>{editingAmounts ? '收起金额调整' : `微调金额 · 截止 ${deadline}`}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTier('legal')}
-            className={`rounded-lg py-1.5 transition ${
-              activeTier === 'legal' ? 'bg-white text-amber-600 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            法条施压
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTier('ultimatum')}
-            className={`rounded-lg py-1.5 transition ${
-              activeTier === 'ultimatum' ? 'bg-white text-rose-600 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            终极通牒
-          </button>
-        </div>
 
-        <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-          <div className="text-xs font-semibold text-slate-800">{currentTier.label}</div>
-          <div className="mt-0.5 text-[11px] text-slate-500">战术目标：{currentTier.goal}</div>
-          <p className="mt-2 text-xs leading-relaxed text-slate-800">{currentTier.message}</p>
-          <div className="mt-3 flex gap-2">
+          {voiceSummary30s && onToggleVoice && (
             <button
               type="button"
-              onClick={() => copyText(currentTier.message, `tier-${currentTier.level}`)}
-              className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-alipay-500 py-2 text-xs font-semibold text-white"
+              onClick={onToggleVoice}
+              aria-label={isSpeaking ? '停止语音播报' : '播报 30 秒语音结论'}
+              className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1.5 px-2.5 py-1 font-medium"
             >
-              {copiedKey === `tier-${currentTier.level}` ? (
+              {isSpeaking ? (
                 <>
-                  <Check className="h-3.5 w-3.5" /> 已复制，快去发给房东
+                  <VolumeX className="h-3.5 w-3.5 text-seal" aria-hidden="true" /> 停止播报
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" /> 复制这档回复
+                  <Volume2 className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" /> 30 秒语音
                 </>
               )}
             </button>
-            <button
-              type="button"
-              onClick={() => setShowRoleplay((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700"
-            >
-              <Swords className="h-3.5 w-3.5 text-amber-600" />
-              先演练 2 轮
-            </button>
-          </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onSaveSnapshot}
+            className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1 px-2.5 py-1 font-medium text-ink-soft"
+          >
+            <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            存入案件夹
+          </button>
         </div>
 
-        {/* 动态 4 维评分实战陪练 */}
-        {showRoleplay && (
-          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3 text-xs">
-            <div className="font-semibold text-amber-900">模拟强势房东实战陪练（4维实时评分）</div>
-            <p className="mt-0.5 text-[11px] text-amber-800">
-              系统会根据你的回复是否命中「举证倒置 / 法条底线 / 市场价锚定 / 工单威慑」动态演进房东态度：
-            </p>
-            {roleplayLog.length === 0 && (
-              <button
-                type="button"
-                onClick={() => sendRoleplay(currentTier.message)}
-                className="mt-2 w-full rounded-lg bg-amber-600 py-1.5 font-medium text-white"
-              >
-                用当前话术试探“模拟强势房东”
-              </button>
-            )}
-            <div className="mt-2 space-y-2">
-              {roleplayLog.map((entry, idx) => (
-                <div
-                  key={idx}
-                  className={`rounded-lg p-2.5 ${
-                    entry.role === 'user' ? 'bg-blue-100/70 text-slate-800' : 'bg-white text-slate-800 shadow-sm'
+        {/* 实时金额与截止时间微调区（0ms 同步三档话术与顶栏统计） */}
+        {editingAmounts && (
+          <div className="mt-3 space-y-3 border border-dashed border-line-strong bg-paper p-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="font-medium text-ink-soft">合同押金（元）</span>
+                <input
+                  type="number"
+                  min={100}
+                  max={500000}
+                  step={100}
+                  value={deposit}
+                  onChange={(e) => updateDeposit(Number(e.target.value) || 0)}
+                  className="mt-1 w-full border border-line-strong bg-card px-2.5 py-1.5 font-mono font-semibold tabular-nums text-ink outline-none focus:border-persimmon"
+                />
+              </label>
+              <div>
+                <span className="font-medium text-ink-soft">房东要扣（元）</span>
+                <div className="mt-1 flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => updateClaimed(claimed - 200)}
+                    aria-label="扣款减少 200 元"
+                    className="ds-btn-paper flex h-[34px] w-8 shrink-0 items-center justify-center font-mono font-bold"
+                  >
+                    -
+                  </button>
+                  <input
+                    type="number"
+                    min={0}
+                    max={safeDeposit}
+                    step={50}
+                    aria-label="房东要扣金额"
+                    value={claimed}
+                    onChange={(e) => updateClaimed(Number(e.target.value) || 0)}
+                    className="w-full min-w-0 border border-line-strong bg-card px-2 py-1.5 text-center font-mono font-semibold tabular-nums text-seal outline-none focus:border-persimmon"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateClaimed(claimed + 200)}
+                    aria-label="扣款增加 200 元"
+                    className="ds-btn-paper flex h-[34px] w-8 shrink-0 items-center justify-center font-mono font-bold"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-ink-soft">退款期限：</span>
+              {DEADLINE_OPTIONS.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setDeadline(opt)}
+                  className={`ds-pressable border px-2.5 py-1 text-xs font-medium ${
+                    deadline === opt
+                      ? 'border-ink bg-ink text-card'
+                      : 'border-line-strong bg-card text-ink-soft'
                   }`}
                 >
-                  <div className="font-medium">
-                    {entry.role === 'user' ? '我：' : ''}
-                    {entry.text}
-                  </div>
-                  {entry.eval && (
-                    <div className="mt-2 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-1 text-[10px]">
-                        <span className="rounded bg-slate-900 px-1.5 py-0.5 font-bold text-white">
-                          得分 {entry.eval.score}/100
-                        </span>
-                        {entry.eval.aiPowered && (
-                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-medium text-indigo-700">
-                            Qwen 实景陪练
-                          </span>
-                        )}
-                        <span className={`rounded px-1.5 py-0.5 ${entry.eval.dimensions.burdenShift ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
-                          {entry.eval.dimensions.burdenShift ? '✓' : '○'} 举证倒置
-                        </span>
-                        <span className={`rounded px-1.5 py-0.5 ${entry.eval.dimensions.legalCitation ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
-                          {entry.eval.dimensions.legalCitation ? '✓' : '○'} 法条威慑
-                        </span>
-                        <span className={`rounded px-1.5 py-0.5 ${entry.eval.dimensions.marketAnchor ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
-                          {entry.eval.dimensions.marketAnchor ? '✓' : '○'} 市场价锚定
-                        </span>
-                        <span className={`rounded px-1.5 py-0.5 ${entry.eval.dimensions.ticketLeverage ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
-                          {entry.eval.dimensions.ticketLeverage ? '✓' : '○'} 工单/诉讼
-                        </span>
-                      </div>
-                      <div className="rounded bg-emerald-50 p-2 text-[11px] text-emerald-900">
-                        <strong>教练拆招：</strong>
-                        {entry.eval.coachTip}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => sendRoleplay(entry.eval?.suggestedNextReply)}
-                        className="w-full rounded bg-alipay-500 py-1.5 text-[11px] font-medium text-white"
-                      >
-                        发送教练推荐反击句 →
-                      </button>
-                    </div>
-                  )}
-                </div>
+                  {opt}
+                </button>
               ))}
             </div>
-            <div className="mt-2 flex gap-1.5">
-              <input
-                value={roleplayInput}
-                onChange={(e) => setRoleplayInput(e.target.value)}
-                placeholder="或输入你自己的回复试试..."
-                className="flex-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => sendRoleplay()}
-                disabled={roleplayLoading}
-                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-              >
-                发送
-              </button>
-            </div>
+            <p className="font-mono text-[11px] text-ink-soft">
+              改动后，下方三档话术、12345 投诉正文、模拟对线与上方统计数字同步更新。
+            </p>
           </div>
         )}
       </div>
 
-      {/* 3. 一键展开 12345 / 12315 标准化投诉工单 + 全套证据包一键复制 */}
-      <div className="rounded-2xl border border-rose-200 bg-white p-3.5 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-            <FileText className="h-4 w-4 text-rose-600" />
-            <span>{bundle.ticket.title}</span>
+      {/* 柿红下划线 4 分区标签 */}
+      <div
+        role="tablist"
+        aria-label="退租维权工作区"
+        className="relative flex border-y border-line-strong bg-paper-deep/60"
+      >
+        <div
+          aria-hidden="true"
+          className="ds-tab-bar pointer-events-none absolute bottom-0 left-0 h-[2px] bg-persimmon"
+          style={{
+            width: '25%',
+            transform: `translateX(${activeTabIdx * 100}%)`,
+          }}
+        />
+        {COUNTER_TABS.map((tab) => {
+          const selected = tab.key === activeTab;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveTab(tab.key)}
+              className={`min-h-[42px] flex-1 px-1 text-xs font-medium transition-colors ${
+                selected ? 'bg-card font-bold text-ink' : 'text-ink-soft'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 标签主体 */}
+      <div className="px-4 py-4 sm:px-5">
+        {/* Tab 1: 发给房东的三档话术 */}
+        {activeTab === 'scripts' && (
+          <div>
+            <div className="flex items-center gap-2">
+              {TIER_TABS.map((tier) => {
+                const selected = activeTier === tier.key;
+                return (
+                  <button
+                    key={tier.key}
+                    type="button"
+                    onClick={() => setActiveTier(tier.key)}
+                    className={`ds-pressable min-h-[34px] flex-1 border text-xs font-medium ${
+                      selected
+                        ? 'border-ink bg-ink text-card font-bold'
+                        : 'border-line-strong bg-paper text-ink-soft'
+                    }`}
+                  >
+                    {tier.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-3 font-mono text-[11px] text-ink-soft">{currentTier.goal}</div>
+            <p className="mt-2 whitespace-pre-wrap border border-dashed border-line-strong bg-paper p-3.5 text-[14px] leading-relaxed text-ink">
+              {currentTier.message}
+            </p>
+
+            <div className="mt-3.5 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => copyText(currentTier.message, `tier-${currentTier.level}`, true)}
+                className="ds-btn-primary inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 px-3 text-sm font-bold"
+              >
+                {copiedKey === `tier-${currentTier.level}` ? (
+                  <>
+                    <Check className="h-4 w-4" aria-hidden="true" /> 已复制，去发给房东
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" aria-hidden="true" /> 复制发给房东
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('roleplay');
+                  if (roleplayLog.length === 0) {
+                    sendRoleplay(currentTier.message);
+                  }
+                }}
+                className="ds-btn-paper inline-flex min-h-[42px] items-center justify-center px-3.5 text-xs font-semibold"
+              >
+                先模拟对线
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowTicket((v) => !v)}
-            className="shrink-0 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white"
-          >
-            {showTicket ? '收起工单' : '一键生成 12345 工单'}
-          </button>
-        </div>
+        )}
 
-        <p className="mt-1.5 text-xs text-slate-500">{bundle.ticket.channelReason}</p>
+        {/* Tab 2: 市价明细与法条原文 */}
+        {activeTab === 'breakdown' && (
+          <div className="space-y-5">
+            <div>
+              <h3 className="ds-panel-title text-[15px]">维修市价与免赔对照</h3>
+              <div className="mt-2.5 divide-y divide-dotted divide-line-strong border-y border-line-strong text-xs">
+                {bundle.marketRepairAnchors.map((anchor, i) => (
+                  <div key={i} className="py-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-serif text-[14px] font-bold text-ink">{anchor.item}</span>
+                      {anchor.isNormalWear && (
+                        <span className="shrink-0 border border-forest bg-forest-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-forest">
+                          自然损耗免赔
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 text-ink-soft">
+                      房东常见要价：<span className="text-seal">{anchor.landlordClaim}</span>
+                    </div>
+                    <div className="mt-1 text-ink">
+                      合理参考：<span className="font-medium text-forest">{anchor.reasonableRange}</span>
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-ink-soft">
+                      依据：{anchor.legalRule}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-        {showTicket && (
-          <div className="mt-3 space-y-3">
+            {bundle.utilityTariff?.isOvercharged && (
+              <div className="border-t border-dashed border-line-strong pt-4 text-xs">
+                <div className="flex items-baseline justify-between font-semibold">
+                  <span className="font-serif text-sm font-bold text-ink">
+                    {bundle.utilityTariff.city}水电违规加价
+                  </span>
+                  <span className="font-mono tabular-nums text-seal">
+                    年多收 ¥{bundle.utilityTariff.estimatedYearlyOvercharge}
+                  </span>
+                </div>
+                <p className="mt-1 leading-relaxed text-ink-soft">
+                  当地居民标准为 {bundle.utilityTariff.officialRangeLabel}，可同步通过 12315 举报价格违法。
+                </p>
+              </div>
+            )}
+
+            <div className="border-t border-dashed border-line-strong pt-4">
+              <h3 className="ds-panel-title text-[15px]">房东常见说法拆解</h3>
+              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-ink-soft">
+                {bundle.landlordTricks.map((trick, i) => (
+                  <li key={i}>• {trick}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="border-t border-dashed border-line-strong pt-4">
+              <h3 className="ds-panel-title text-[15px]">本案命中法规原文</h3>
+              <div className="mt-2.5 divide-y divide-dotted divide-line-strong border-y border-line-strong text-xs">
+                {bundle.statutes.map((st) => (
+                  <div key={st.id} className="py-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-serif font-bold text-ink">
+                        {st.lawName}{' '}
+                        <span className="font-mono text-[11px] text-seal">{st.article}</span>
+                      </span>
+                      <a
+                        href={st.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-medium text-forest underline underline-offset-2"
+                      >
+                        原文 <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                    </div>
+                    <p className="mt-1 leading-relaxed text-ink-soft">{st.summary}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: 12345 / 12315 投诉正文 + 支付宝回单指引 + 小额诉讼表 */}
+        {activeTab === 'ticket' && (
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed text-ink-soft">
+              <strong className="font-semibold text-ink">投诉渠道：</strong>
+              {bundle.ticket.channelReason}
+            </p>
+
             <button
               type="button"
-              onClick={() => copyText(bundle.ticket.fullPackageText, 'full-pkg')}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2 text-xs font-semibold text-white"
+              onClick={() => copyText(liveFullPackage, 'full-pkg')}
+              className="ds-btn-primary inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 px-3 text-sm font-bold"
             >
               {copiedKey === 'full-pkg' ? (
                 <>
-                  <Check className="h-4 w-4 text-emerald-400" /> 已复制全套维权证据包（可粘贴到备忘录）
+                  <Check className="h-4 w-4" aria-hidden="true" /> 已复制全套维权材料
                 </>
               ) : (
                 <>
-                  <PackageCheck className="h-4 w-4 text-blue-300" /> 一键复制全套维权材料（工单+回单步骤+起诉表）
+                  <Copy className="h-4 w-4" aria-hidden="true" /> 复制全套材料（工单 + 回单步骤 + 起诉表）
                 </>
               )}
             </button>
 
-            <div className="rounded-xl bg-slate-50 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-800">可直接复制提交的投诉正文</span>
+            <div className="border-t border-dashed border-line-strong pt-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-serif text-xs font-bold text-ink">
+                  12345 / 12315 投诉正文
+                </span>
                 <button
                   type="button"
-                  onClick={() => copyText(bundle.ticket.ticketDraft, 'ticket')}
-                  className="inline-flex items-center gap-1 rounded bg-alipay-500 px-2 py-0.5 text-[11px] font-medium text-white"
+                  onClick={() => copyText(liveTicketDraft, 'ticket')}
+                  className="ds-btn-paper px-2.5 py-1 text-xs font-medium"
                 >
-                  {copiedKey === 'ticket' ? '已复制' : '仅复制工单'}
+                  {copiedKey === 'ticket' ? '已复制投诉正文' : '复制投诉正文'}
                 </button>
               </div>
-              <pre className="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-700">
-                {bundle.ticket.ticketDraft}
+              <pre className="mt-2 whitespace-pre-wrap border border-dashed border-line-strong bg-paper p-3 font-sans text-xs leading-relaxed text-ink">
+                {liveTicketDraft}
               </pre>
             </div>
 
-            <div className="rounded-xl border border-blue-200 bg-alipay-50/70 p-3 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold text-alipay-700">
-                <Receipt className="h-4 w-4" />
-                <span>支付宝原生铁证：10 秒导出带电子签章《转账电子回单》</span>
-              </div>
-              <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-slate-700">
-                {bundle.ticket.alipayReceiptGuide.map((step, i) => (
-                  <li key={i}>{step}</li>
+            {alipayTrustCards.length > 0 ? (
+              <div>
+                {alipayTrustCards.map((card, i) => (
+                  <AlipayTrustCard
+                    key={`${card.kind}-${i}`}
+                    card={card}
+                    onConfirmed={onConfirmTrustCard}
+                  />
                 ))}
-              </ol>
-            </div>
+              </div>
+            ) : (
+              <div className="border-t border-dashed border-line-strong pt-3.5 text-xs">
+                <div className="font-serif font-bold text-ink">
+                  支付宝 10 秒导出《转账电子回单》
+                </div>
+                <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-ink-soft">
+                  {bundle.ticket.alipayReceiptGuide.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
 
             {bundle.ticket.recommendAntChainEvidence && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs">
-                <div className="text-indigo-950">
-                  <div className="inline-flex items-center gap-1 font-semibold">
-                    <Shield className="h-3.5 w-3.5 text-indigo-600" />
-                    蚂蚁链（鹊凿）司法级存证建议
+              <div className="flex items-center justify-between gap-3 border-t border-dashed border-line-strong pt-3.5 text-xs">
+                <div className="min-w-0">
+                  <div className="font-serif font-bold text-ink">
+                    争议超 1500 元，建议给聊天记录做录屏存证
                   </div>
-                  <p className="mt-0.5 text-[11px] text-indigo-800">{bundle.ticket.antChainReason}</p>
+                  <p className="mt-0.5 leading-relaxed text-ink-soft">
+                    {bundle.ticket.antChainReason}
+                  </p>
                 </div>
                 <a
                   href="https://antchain.antgroup.com/"
                   target="_blank"
                   rel="noreferrer"
-                  className="shrink-0 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                  className="ds-btn-paper shrink-0 px-2.5 py-1.5 font-medium text-persimmon-deep"
                 >
-                  去固化证据
+                  去蚂蚁链存证
                 </a>
               </div>
             )}
 
-            <div className="rounded-xl border border-slate-200 p-3 text-xs">
-              <div className="font-semibold text-slate-900">免费《小额诉讼起诉要素参考表》</div>
-              <div className="mt-1 text-slate-600">
+            <div className="border-t border-dashed border-line-strong pt-3.5 text-xs">
+              <div className="font-serif font-bold text-ink">
+                小额诉讼起诉要素（标的 1 万内诉讼费 50 元，调解/简易减半仅 25 元）
+              </div>
+              <div className="mt-1.5 space-y-1 text-ink-soft">
                 <div>案由：{bundle.ticket.litigationReferenceTable.claimType}</div>
-                <div className="mt-1">诉讼费：{bundle.ticket.litigationReferenceTable.feeEstimate}</div>
-                <div className="mt-1 font-medium text-slate-800">核心诉讼请求：</div>
-                <ul className="mt-0.5 space-y-0.5 pl-3">
+                <div>费用：{bundle.ticket.litigationReferenceTable.feeEstimate}</div>
+                <ul className="mt-1 space-y-0.5 text-ink">
                   {bundle.ticket.litigationReferenceTable.coreClaims.map((c, i) => (
-                    <li key={i}>• {c}</li>
+                    <li key={i}>• {c.replaceAll(String(baseClaimed), String(safeClaimed))}</li>
                   ))}
                 </ul>
               </div>
             </div>
           </div>
         )}
-      </div>
 
-      {/* 4. 官方公开法条溯源 */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-        <div className="text-xs font-semibold text-slate-800">已命中官方公开法规溯源</div>
-        <div className="mt-2 space-y-1.5">
-          {bundle.statutes.map((st) => (
-            <div key={st.id} className="rounded-lg bg-slate-50 p-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-900">
-                  {st.lawName} {st.article}
-                </span>
-                <a
-                  href={st.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-alipay-600 underline"
-                >
-                  原文 <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-              <p className="mt-0.5 text-[11px] text-slate-600">{st.summary}</p>
+        {/* Tab 4: 模拟房东 4 维对线 */}
+        {activeTab === 'roleplay' && (
+          <div className="space-y-3 text-xs">
+            <p className="leading-relaxed text-ink-soft">
+              先和模拟房东演练两轮。系统会根据你的回复是否提到举证责任、法条底线、市价参考、12345 或小额诉讼来调整房东态度。
+            </p>
+
+            {roleplayLog.length === 0 && (
+              <button
+                type="button"
+                onClick={() => sendRoleplay(currentTier.message)}
+                disabled={roleplayLoading}
+                className="ds-btn-primary min-h-[40px] w-full px-3 text-sm font-bold disabled:opacity-50"
+              >
+                用当前话术试一轮
+              </button>
+            )}
+
+            <div className="divide-y divide-dotted divide-line-strong">
+              {roleplayLog.map((entry, idx) => (
+                <div key={idx} className="py-3 first:pt-0">
+                  <div className="text-[13px] leading-relaxed text-ink">
+                    <span className="font-serif font-bold">
+                      {entry.role === 'user' ? '我的回复：' : '对方回复：'}
+                    </span>
+                    {entry.text}
+                  </div>
+                  {entry.eval && (
+                    <div className="mt-2.5 space-y-2 border border-dashed border-line-strong bg-paper p-3">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
+                        <span className="font-bold tabular-nums text-ink">
+                          得分 {entry.eval.score}/100
+                        </span>
+                        <span className={entry.eval.dimensions.burdenShift ? 'text-forest' : 'text-ink-faint'}>
+                          {entry.eval.dimensions.burdenShift ? '✓' : '○'} 举证倒置
+                        </span>
+                        <span className={entry.eval.dimensions.legalCitation ? 'text-forest' : 'text-ink-faint'}>
+                          {entry.eval.dimensions.legalCitation ? '✓' : '○'} 法条底线
+                        </span>
+                        <span className={entry.eval.dimensions.marketAnchor ? 'text-forest' : 'text-ink-faint'}>
+                          {entry.eval.dimensions.marketAnchor ? '✓' : '○'} 市价参考
+                        </span>
+                        <span className={entry.eval.dimensions.ticketLeverage ? 'text-forest' : 'text-ink-faint'}>
+                          {entry.eval.dimensions.ticketLeverage ? '✓' : '○'} 工单底牌
+                        </span>
+                      </div>
+
+                      <p className="leading-relaxed text-ink-soft">
+                        <strong className="font-semibold text-ink">拆招建议：</strong>
+                        {entry.eval.coachTip}
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => sendRoleplay(entry.eval?.suggestedNextReply)}
+                        disabled={roleplayLoading}
+                        className="ds-btn-primary min-h-[36px] w-full px-3 font-bold disabled:opacity-50"
+                      >
+                        用推荐反击句继续下一轮
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+
+            <div className="flex gap-2 pt-1">
+              <input
+                value={roleplayInput}
+                onChange={(e) => setRoleplayInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    sendRoleplay();
+                  }
+                }}
+                placeholder="也可以自己写一句回复试试房东反应"
+                className="min-h-[40px] flex-1 border border-line-strong bg-paper px-3 text-xs text-ink outline-none focus:border-persimmon focus:bg-card"
+              />
+              <button
+                type="button"
+                onClick={() => sendRoleplay()}
+                disabled={roleplayLoading || !roleplayInput.trim()}
+                className="ds-btn-ink min-h-[40px] px-4 text-xs font-semibold disabled:opacity-40"
+              >
+                回复
+              </button>
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </article>
   );
 }

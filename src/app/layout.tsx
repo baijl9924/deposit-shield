@@ -2,22 +2,32 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '押金盾 V6.0 · 租房防坑与退租反杀自主智能体',
+  title: '押金盾 · 租房合同核查与退租押金维权',
   description:
-    '支付宝智能体涌现奖作品：Ant Design X 对话式自主 Agent、25 城水电双价核查、2025 国务院 812 号令法条锚定、SEP-1865 MCP Apps 与阿宝 30 秒语音快查。',
+    '签前查租房合同条款与当地水电价，退租核对 12 类维修市价与 22 条核验法规原文，直接生成沟通话术、支付宝电子回单指引和 12345 投诉正文。本地涂黑隐私，免费即用。',
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#1E3A8A',
+  themeColor: '#F7F2E9',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body className="min-h-screen bg-[#e9eef5] antialiased">{children}</body>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@500;700;900&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="min-h-screen bg-paper text-ink antialiased selection:bg-[#E05A2B]/15 selection:text-ink">
+        {children}
+      </body>
     </html>
   );
 }
