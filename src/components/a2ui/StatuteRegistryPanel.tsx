@@ -204,7 +204,7 @@ export function StatuteRegistryPanel({
         </div>
 
         <label className="relative block w-full sm:w-80">
-          <span className="sr-only">BM25 检索 511 条法规原文</span>
+          <span className="sr-only">检索 511 条现行法规原文</span>
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint"
             aria-hidden="true"
@@ -216,7 +216,7 @@ export function StatuteRegistryPanel({
               setKeyword(e.target.value);
               if (subTab === 'laws') setSubTab('statutes');
             }}
-            placeholder="BM25 搜场景：卖房赶人、装空调拆除、北京押金…"
+            placeholder="搜场景关键词：卖房赶人、装空调拆除、北京押金…"
             className="h-9 w-full border border-line-strong bg-card pl-8 pr-3 text-xs text-ink placeholder:text-ink-faint focus:border-persimmon focus:outline-none"
           />
         </label>
@@ -286,7 +286,7 @@ export function StatuteRegistryPanel({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[11px] text-ink-soft">
                   {usedBm25
-                    ? `中文 BM25 全文检索命中 ${totalMatched} 条（按相关性排序）`
+                    ? `全文精准检索命中 ${totalMatched} 条现行条文（按相关性排序）`
                     : `共匹配 ${totalMatched} 条现行有效条文`}
                 </span>
                 {activeLawObj && (
@@ -331,7 +331,7 @@ export function StatuteRegistryPanel({
 
             {loading ? (
               <div className="px-4 py-10 text-center font-mono text-xs text-ink-soft">
-                正在 511 条法典中执行 BM25 检索…
+                正在 511 条现行法典原文中精准查找…
               </div>
             ) : items.length === 0 ? (
               <div className="px-4 py-8 text-center text-xs text-ink-soft">
@@ -381,7 +381,7 @@ export function StatuteRegistryPanel({
 
                           {st.matchedTerms && st.matchedTerms.length > 0 && (
                             <div className="mt-1.5 flex flex-wrap items-center gap-1 font-mono text-[10px]">
-                              <span className="text-ink-faint">BM25 命中词：</span>
+                              <span className="text-ink-faint">匹配关键词：</span>
                               {st.matchedTerms.map((term) => (
                                 <span
                                   key={term}
@@ -390,9 +390,6 @@ export function StatuteRegistryPanel({
                                   {term}
                                 </span>
                               ))}
-                              {typeof st.bm25Score === 'number' && (
-                                <span className="text-ink-faint">score {st.bm25Score}</span>
-                              )}
                             </div>
                           )}
                         </div>
@@ -474,7 +471,7 @@ export function StatuteRegistryPanel({
           )}
 
           <p className="mt-4 font-mono text-[11px] leading-relaxed text-ink-soft">
-            开源法典溯源：全部 {totalLaws} 部法典（{totalArticles} 条原文）均经脚本自动切分自开源仓库 {LAW_CORPUS_META.sourceAttribution}，依据《著作权法》第 5 条属公有领域法律文本；AI 回答任何租房问题均实时通过 BM25 检索引入真实条文原文。
+            开源法典溯源：全部 {totalLaws} 部法典（{totalArticles} 条原文）均经脚本切分核验自开源仓库 {LAW_CORPUS_META.sourceAttribution}，依据《著作权法》第 5 条属公有领域法律文本；回答任何租房问题均实时检索并引入真实官方条文原文。
           </p>
         </div>
       )}

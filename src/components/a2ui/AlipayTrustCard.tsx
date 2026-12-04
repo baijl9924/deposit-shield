@@ -8,6 +8,10 @@ import { copyToClipboard } from '@/lib/clipboard';
 interface AlipayTrustCardProps {
   card: AlipayTrustCardData;
   onConfirmed?: (kind: AlipayTrustCardData['kind']) => void;
+  onWritebackReceipt?: (payload: {
+    receiptNo: string;
+    status: 'draft' | 'submitted' | 'mediating' | 'resolved';
+  }) => void;
 }
 
 const DEFAULT_RECEIPT_ACTIONS: AlipayActionLink[] = [
@@ -35,12 +39,19 @@ const DEFAULT_RECEIPT_ACTIONS: AlipayActionLink[] = [
  * 支付宝官方免费生态直通与 HITL 人机确认卡（Persimmon Edition 档案纸面风）
  * 支持敏感外跳/文书导出前人工二次核对（金额/对象/零扣费）+ alipays:// 深链唤起 + 浏览器步骤一键复制。
  */
-export const AlipayTrustCard: React.FC<AlipayTrustCardProps> = ({ card, onConfirmed }) => {
+export const AlipayTrustCard: React.FC<AlipayTrustCardProps> = ({
+  card,
+  onConfirmed,
+  onWritebackReceipt,
+}) => {
   const [status, setStatus] = useState<'pending' | 'confirmed' | 'cancelled'>('pending');
   const [hitlChecked, setHitlChecked] = useState(true);
   const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [launchFeedback, setLaunchFeedback] = useState<string | null>(null);
+  const [receiptNoInput, setReceiptNoInput] = useState('');
+  const [receiptStage, setReceiptStage] = useState<'submitted' | 'mediating' | 'resolved'>('submitted');
+  const [receiptSaved, setReceiptSaved] = useState(false);
 
   const isReceipt = card.kind === 'alipay_receipt_guide';
   const actions =
@@ -261,6 +272,54 @@ export const AlipayTrustCard: React.FC<AlipayTrustCardProps> = ({ card, onConfir
               {launchFeedback}
             </p>
           )}
+
+          {/* 办理后回流：把支付宝电子回单号 / 12345受理编号写回当前案卷，支持跨日续办追踪 */}
+          <div className="border border-dotted border-line-strong bg-paper/75 p-2.5 text-xs">
+            <div className="font-mono text-[10.5px] font-semibold text-ink">
+              办理完顺手回填编号，自动同步到案件夹并开启续办追踪：
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <input
+                type="text"
+                value={receiptNoInput}
+                onChange={(e) => {
+                  setReceiptNoInput(e.target.value);
+                  setReceiptSaved(false);
+                }}
+                placeholder="如：支付宝回单尾号 / 12345 受理号"
+                className="h-8 min-w-[170px] flex-1 border border-line-strong bg-card px-2.5 font-mono text-[11px] text-ink placeholder:text-ink-faint focus:border-persimmon focus:outline-none"
+              />
+              <select
+                aria-label="当前办理进度"
+                value={receiptStage}
+                onChange={(e) =>
+                  setReceiptStage(e.target.value as 'submitted' | 'mediating' | 'resolved')
+                }
+                className="h-8 border border-line-strong bg-card px-2 font-mono text-[11px] text-ink focus:border-persimmon focus:outline-none"
+              >
+                <option value="submitted">已受理</option>
+                <option value="mediating">核查调解中</option>
+                <option value="resolved">已退款结案</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleanNo = receiptNoInput.trim() || '支付宝/12345已登记';
+                  onWritebackReceipt?.({ receiptNo: cleanNo, status: receiptStage });
+                  setReceiptSaved(true);
+                }}
+                className="ds-btn-primary inline-flex h-8 items-center gap-1 px-3 text-[11px] font-bold"
+              >
+                {receiptSaved ? (
+                  <>
+                    <Check className="h-3 w-3" aria-hidden="true" /> 已入档
+                  </>
+                ) : (
+                  '回写入档'
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

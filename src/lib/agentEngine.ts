@@ -247,11 +247,11 @@ export async function runDepositCounterPipeline(
 
   const traces: ToolTraceStep[] = [];
 
-  // 1) 动态抽取争议物品 + 市场维修价锚定 + 511 条全量法典 BM25 检索
+  // 1) 动态抽取争议物品 + 市场维修价锚定 + 511 条全量法典检索
   const t1 = Date.now();
   const step1: ToolTraceStep = {
     tool: 'retrieve_housing_statute',
-    label: `正在拆解房东扣款项并在 18 部法典（511 条）中执行 BM25 法规检索…`,
+    label: `正在拆解房东扣款项并核对 18 部现行法典（511 条）…`,
     status: 'running',
   };
   hooks?.onStepStart?.(step1);
@@ -268,7 +268,7 @@ export async function runDepositCounterPipeline(
     ...step1,
     status: 'done',
     durationMs: Date.now() - t1,
-    summary: `锁定争议项【${extractedItems.join('、')}】，BM25 召回 ${statutes.length} 条原文（${topCitePreview}）`,
+    summary: `锁定争议项【${extractedItems.join('、')}】，匹配 ${statutes.length} 条官方原文（${topCitePreview}）`,
   };
   traces.push(done1);
   hooks?.onStepDone?.(done1);

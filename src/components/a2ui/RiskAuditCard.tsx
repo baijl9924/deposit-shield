@@ -88,8 +88,8 @@ export function RiskAuditCard({
 
   return (
     <article aria-label="租房合同排雷单" className="ds-enter border border-line-strong bg-card">
-      {/* 顶栏核查结论（Persimmon Edition 档案批注头） */}
-      <div className="px-4 py-4 sm:px-5">
+      {/* 顶栏核查结论（Persimmon Edition 档案批注头，移动端紧凑保首屏直达红框合同） */}
+      <div className="px-3.5 py-3 sm:px-5 sm:py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[11px] tracking-wider text-ink-soft">
             {bundle.extractedMeta?.city || '租房'} · 签约前合同排雷单
@@ -105,12 +105,12 @@ export function RiskAuditCard({
           </span>
         </div>
 
-        <h2 className="mt-2 font-serif text-[21px] font-bold leading-snug text-ink tabular-nums">
+        <h2 className="mt-1.5 font-serif text-[17px] font-bold leading-snug text-ink tabular-nums sm:mt-2 sm:text-[21px]">
           发现 <span className="text-seal">{bundle.annotations.length}</span> 处风险条款，缺少{' '}
           <span className="text-persimmon-deep">{bundle.missingClauses.length}</span> 项保护约定
         </h2>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:mt-2">
           {bundle.utilityTariff?.isOvercharged && (
             <span className="font-semibold tabular-nums text-seal">
               水电违规加价，年约多花 ¥
@@ -126,12 +126,12 @@ export function RiskAuditCard({
         </div>
 
         {bundle.enterpriseRisk?.paymentTrapWarning && (
-          <div className="mt-3 border-t border-dashed border-line-strong pt-3 text-xs leading-relaxed text-ink">
-            <p>
+          <div className="mt-2 border-t border-dashed border-line-strong pt-2 text-xs leading-relaxed text-ink sm:mt-3 sm:pt-3">
+            <p className="line-clamp-2 sm:line-clamp-none">
               <strong className="font-bold text-seal">资金风险提示：</strong>
               {bundle.enterpriseRisk.paymentTrapWarning}
             </p>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="mt-1.5 flex flex-wrap gap-1.5 sm:mt-2 sm:gap-2">
               {bundle.enterpriseRisk.recommendZhimaDepositFree && (
                 <button
                   type="button"
@@ -185,8 +185,8 @@ export function RiskAuditCard({
         )}
 
         {voiceSummary30s && onToggleVoice && (
-          <div className="mt-3 flex items-center justify-between gap-3 border-t border-dashed border-line-strong pt-3">
-            <p className="line-clamp-2 text-xs leading-relaxed text-ink-soft">
+          <div className="mt-2 flex items-center justify-between gap-2.5 border-t border-dashed border-line-strong pt-2 sm:mt-3 sm:gap-3 sm:pt-3">
+            <p className="line-clamp-1 text-xs leading-relaxed text-ink-soft sm:line-clamp-2">
               <strong className="font-semibold text-ink">30 秒语音版：</strong>
               {voiceSummary30s}
             </p>

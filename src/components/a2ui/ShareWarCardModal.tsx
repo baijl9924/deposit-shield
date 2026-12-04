@@ -15,6 +15,7 @@ export interface ShareWarCardPayload {
   precedentHighlight?: string;
   bullets: string[];
   sensitiveEntity?: string;
+  caseId?: string;
 }
 
 interface ShareWarCardModalProps {
@@ -66,6 +67,7 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
   const [maskPrivate, setMaskPrivate] = useState(true);
   const [dataUrl, setDataUrl] = useState<string>('');
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [shareHint, setShareHint] = useState<string | null>(null);
 
   const sanitizeForShare = useCallback(
     (text: string) => {
@@ -278,8 +280,9 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
 
     ctx.fillStyle = '#57534E';
     ctx.font = `500 19px ${SANS}`;
+    const resumeTag = payload.caseId ? ` · 案卷号 ${payload.caseId}（支持跨日续办）` : '';
     ctx.fillText(
-      '租房别吃哑巴亏 · 转发给合租室友/租房群留个底 · 押金盾免费生成（yajindun.cc.cd）',
+      `租房别吃哑巴亏 · 转发合租室友/租房群 · 押金盾 yajindun.cc.cd${resumeTag}`,
       innerX,
       footY + 76
     );
@@ -303,8 +306,8 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
     document.body.removeChild(a);
   };
 
-  const handleCopyText = async () => {
-    const shareText = [
+  const buildShareText = () =>
+    [
       `【押金盾 · ${payload.city}租房维权定损战报】`,
       `${payload.headlineLabel}：${payload.headlineValue}`,
       sanitizeForShare(payload.subline),
@@ -312,15 +315,49 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
       payload.precedentHighlight ? `同类真实判例：${sanitizeForShare(payload.precedentHighlight)}` : '',
       '行动要点：',
       ...payload.bullets.slice(0, 3).map((b, i) => `${i + 1}. ${sanitizeForShare(b)}`),
-      '免费防坑工具：https://yajindun.cc.cd',
+      payload.caseId ? `跨日续办案卷号：${payload.caseId}` : '',
+      '免费防坑与同款维权工具：https://yajindun.cc.cd',
     ]
       .filter(Boolean)
       .join('\n');
-    const ok = await copyToClipboard(shareText);
+
+  const handleCopyText = async () => {
+    const ok = await copyToClipboard(buildShareText());
     if (ok) {
       setCopiedSummary(true);
       setTimeout(() => setCopiedSummary(false), 1800);
     }
+  };
+
+  const handleNativeShare = async () => {
+    const text = buildShareText();
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && dataUrl) {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        const file = new File([blob], `押金盾-${payload.city}-维权战报卡.png`, {
+          type: 'image/png',
+        });
+        const shareData: ShareData = {
+          title: `押金盾 · ${payload.city}租房维权定损战报`,
+          text,
+          url: 'https://yajindun.cc.cd',
+        };
+        if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+          shareData.files = [file];
+        }
+        await navigator.share(shareData);
+        setShareHint('已唤起系统/微信/支付宝分享面板');
+        setTimeout(() => setShareHint(null), 2600);
+        return;
+      }
+    } catch {
+      // 用户取消或当前桌面浏览器不支持直接图片分享时自动回退为“下载战报图 + 复制分享文案”
+    }
+    handleDownloadPng();
+    await copyToClipboard(text);
+    setShareHint('已保存高清战报 PNG 并同步复制分享文案，可直接粘贴发送给租房群或室友');
+    setTimeout(() => setShareHint(null), 3800);
   };
 
   return (
@@ -377,31 +414,47 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-dashed border-line-strong bg-card px-4 py-3">
-          <button
-            type="button"
-            onClick={handleDownloadPng}
-            disabled={!dataUrl}
-            className="ds-btn-primary inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 px-4 text-xs font-bold disabled:opacity-45"
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            保存高清 PNG 战报图
-          </button>
-          <button
-            type="button"
-            onClick={handleCopyText}
-            className="ds-btn-paper inline-flex min-h-[40px] items-center justify-center gap-1.5 px-3.5 text-xs font-semibold"
-          >
-            {copiedSummary ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-forest" aria-hidden="true" /> 已复制文字战报
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" /> 复制文字版
-              </>
-            )}
-          </button>
+        <div className="space-y-2 border-t border-dashed border-line-strong bg-card px-4 py-3">
+          {shareHint && (
+            <p className="border border-forest/40 bg-forest-wash px-3 py-1.5 text-[11.5px] font-medium text-forest">
+              {shareHint}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleNativeShare}
+              disabled={!dataUrl}
+              className="ds-btn-primary inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 px-4 text-xs font-bold disabled:opacity-45"
+            >
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+              一键转发给微信 / 支付宝群
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              disabled={!dataUrl}
+              className="ds-btn-paper inline-flex min-h-[40px] items-center justify-center gap-1.5 px-3 text-xs font-semibold disabled:opacity-45"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              存图
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyText}
+              className="ds-btn-paper inline-flex min-h-[40px] items-center justify-center gap-1.5 px-3 text-xs font-semibold"
+            >
+              {copiedSummary ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-forest" aria-hidden="true" /> 已复制
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" /> 复制文字版
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>

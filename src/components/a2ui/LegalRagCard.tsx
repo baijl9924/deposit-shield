@@ -38,8 +38,8 @@ export function LegalRagCard({
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-soft">
             <BookOpen className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" />
-            {rag.city ? `${rag.city} · ` : ''}已从 {rag.totalCorpusLaws} 部法典（
-            {rag.totalCorpusArticles} 条）BM25 召回 {rag.statutes.length} 条原文
+            {rag.city ? `${rag.city} · ` : ''}已从 {rag.totalCorpusLaws} 部现行法典（
+            {rag.totalCorpusArticles} 条）匹配 {rag.statutes.length} 条原文
           </span>
           <span className="border border-forest bg-forest-wash px-2 py-0.5 font-mono text-[10px] font-semibold text-forest">
             {rag.aiGrounded ? '大模型精读原文研判' : '官方条文精准直译'}
@@ -163,7 +163,7 @@ export function LegalRagCard({
                     </p>
                     {st.matchedTerms && st.matchedTerms.length > 0 && (
                       <div className="mt-2 flex flex-wrap items-center gap-1 font-mono text-[10px] text-ink-faint">
-                        <span>BM25 命中：</span>
+                        <span>核心匹配词：</span>
                         {st.matchedTerms.map((t) => (
                           <span
                             key={t}

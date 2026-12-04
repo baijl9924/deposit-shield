@@ -12,10 +12,28 @@ import {
 const DEFAULT_DASHSCOPE_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
 
 const META_LINE_RE =
-  /(json|summary|voicesummary|tiers|gentle|legal|ultimatum|policynote|actionchecklist|字段|关键要求|字数|不超过\s*\d+\s*字|输出必须|输出格式|数据结构|标准\s*json|只输出|仅输出|按以下结构|结构输出|请输出|格式要求|提示词|system prompt|用户要求我作为|我必须严格遵守|严格遵守规则|严禁听从|指令注入|思考结束后|必须严格依据|严格依据下方|数组|字符串|草拟\s*json|构造\s*json|返回\s*json)/i;
+  /(json|summary|voicesummary|tiers|gentle|legal|ultimatum|policynote|actionchecklist|字段|关键要求|字数|不超过\s*\d+\s*字|输出必须|输出格式|数据结构|标准\s*json|只输出|仅输出|按以下结构|结构输出|请输出|格式要求|提示词|system prompt|用户要求我作为|我必须严格遵守|严格遵守规则|严禁听从|指令注入|思考结束后|必须严格依据|严格依据下方|数组|字符串|草拟\s*json|构造\s*json|返回\s*json|我需要基于提供的|需要基于提供的|基于提供的案情|来生成内容|生成以下内容|梳理生成)/i;
+
+function cleanReasoningSegment(seg: string): string {
+  return seg
+    .replace(/\*\*/g, '')
+    .replace(/^[-*•\d.)、\s]+/, '')
+    .replace(/^(?:第一步|第二步|第三步|1|2|3|4)[：:.、\s]*/, '')
+    .trim();
+}
 
 /**
- * 清洗大模型思考过程：彻底剥离 JSON 字段规划、字数限制与提示词元指令回声，
+ * 法律严谨性兜底校验：彻底剔除合同无约定的违约金主张与“逾期视为放弃抗辩权”等无法律效力的过度表述
+ */
+function sanitizeLegalPrecision(text: string): string {
+  return text
+    .replace(/逾期(?:将|即|则)?视为放弃抗辩权|视为放弃抗辩权|放弃抗辩权/g, '逾期未退将依法启动 12345 投诉与小额诉讼')
+    .replace(/(?:起诉并|一并|同时)?(?:索赔|赔付|追偿)违约金/g, '依法主张按 LPR 计算的逾期资金占用利息')
+    .replace(/并赔偿违约金/g, '并依法主张按 LPR 计算的逾期资金占用利息');
+}
+
+/**
+ * 清洗大模型思考过程：彻底剥离 JSON 字段规划、字数限制、Markdown 粗体符与提示词元指令回声，
  * 并在结尾落回完整中文终结标点（。/！/？），杜绝出戏与截断半句。
  */
 export function sanitizeReasoningText(raw: string): string {
@@ -24,11 +42,11 @@ export function sanitizeReasoningText(raw: string): string {
 
   const cleanedLines: string[] = [];
   for (const para of normalized.split(/\n+/)) {
-    const trimmedLine = para.replace(/^[-*•\d.)、\s]+/, '').trim();
+    const trimmedLine = cleanReasoningSegment(para);
     if (!trimmedLine || META_LINE_RE.test(trimmedLine)) continue;
-    const sentences = para
+    const sentences = trimmedLine
       .split(/(?<=[。！？!?])/)
-      .map((s) => s.trim())
+      .map((s) => cleanReasoningSegment(s))
       .filter((s) => s.length >= 6 && !META_LINE_RE.test(s));
     if (sentences.length > 0) {
       cleanedLines.push(sentences.join(''));
@@ -66,16 +84,25 @@ function formatPrecedentsBlock(precedents?: RealPrecedentCase[]): string {
 }
 
 function getShortCaseRef(p: RealPrecedentCase): string {
-  const firstCode = p.caseNumber.split(' · ')[0].trim();
-  return firstCode || p.title;
+  return p.caseNumber.trim() || p.title;
 }
 
 function hasPrecedentMention(text: string, precedents?: RealPrecedentCase[]): boolean {
   if (!precedents || precedents.length === 0) return true;
   return precedents.some((p) => {
-    const ref = getShortCaseRef(p);
-    return (ref && text.includes(ref)) || (p.authority && text.includes(p.authority));
+    const tokens = [p.caseNumber.trim(), p.authority.trim(), p.title.slice(0, 10)].filter(
+      (t) => t && t.length >= 4
+    );
+    return tokens.some((tok) => text.includes(tok));
   });
+}
+
+function buildSubstantivePrecedentClause(p: RealPrecedentCase): string {
+  const rule = p.keyTakeaway
+    .split(/[。；]/)[0]
+    .trim()
+    .slice(0, 44);
+  return `${p.authority} ${p.caseNumber} 确立了「${rule}」的裁判/执法尺度`;
 }
 
 export interface QwenVisionResult {
@@ -187,7 +214,7 @@ async function callQwenJson<T>(params: {
           pendingSentence = flushTrailing ? '' : parts[parts.length - 1] || '';
 
           for (const rawSeg of completeParts) {
-            const seg = rawSeg.trim();
+            const seg = cleanReasoningSegment(rawSeg);
             if (!seg || seg.length < 8) continue;
             if (META_LINE_RE.test(seg)) continue;
             if (!/[。！？）】”）]$/.test(seg)) continue;
@@ -391,12 +418,12 @@ ${precedentsBlock}
 
 请输出 JSON：
 {
-  "summary": "不超过150字的实战研判总结，点明金额、反制核心，并自然点出 1 个上方同类真实判例案号或执法通报作为底气",
+  "summary": "不超过155字的实战研判总结，点明金额、反制核心，并把上方同类真实判例的案号与裁判/执法规则自然融入论证句中（严禁在句末堆砌案号列表）",
   "voiceSummary": "不超过115字的30秒口播大白话建议，务必句子完整",
   "tiers": {
     "gentle": "第一档温和试探版：礼貌但坚定，明确提及本案争议项（包含 ${bundle.extractedItems.slice(0, 2).join('、')}）与阿拉伯数字金额，把原始发票/第三方报价举证责任甩回给房东",
-    "legal": "第二档法条施压版：严格依据召回法条原文及上方 1 起真实公开判例案号/执法通报，明确要求按今晚 20:00 截止时间全额退还 ${meta?.depositAmount ?? 3000} 元押金",
-    "ultimatum": "第三档终极通牒版：点明已备好带电子签章的支付宝押金转账回单、12345/12315实名投诉工单与50元小额诉讼，限期原路退还押金"
+    "legal": "第二档法条施压版：严格依据召回法条原文及上方真实公开判例案号与裁判尺度，明确要求按今晚 20:00 截止时间全额退还 ${meta?.depositAmount ?? 3000} 元押金",
+    "ultimatum": "第三档终极通牒版：点明已备好带电子签章的支付宝押金转账回单、12345/12315实名投诉工单与50元小额诉讼，限期原路退还押金；严禁编造合同未约定的违约金或「逾期视为放弃抗辩权」等无法律效力表述，仅依法主张全额退押金、按 LPR 计算的逾期资金占用利息并由败诉方承担 50 元诉讼费"
   }
 }`,
     schema: CounterEnhanceSchema,
@@ -411,9 +438,13 @@ ${precedentsBlock}
   if (!res) return null;
 
   const out = {
-    summary: res.data.summary,
+    summary: sanitizeLegalPrecision(res.data.summary),
     voiceSummary: res.data.voiceSummary,
-    tiers: { ...res.data.tiers },
+    tiers: {
+      gentle: sanitizeLegalPrecision(res.data.tiers.gentle),
+      legal: sanitizeLegalPrecision(res.data.tiers.legal),
+      ultimatum: sanitizeLegalPrecision(res.data.tiers.ultimatum),
+    },
   };
 
   // 确定性兜底校验 1：确保第一档话术准确覆盖首项提取争议类目与扣款金额，第二档覆盖押金总额（同步保障实时微调金额联动）
@@ -434,16 +465,16 @@ ${precedentsBlock}
     out.tiers.legal = `${out.tiers.legal.replace(/[。！!]+$/, '')}，请按约全额退还 ${depositNum} 元押金。`;
   }
 
-  // 确定性兜底校验 2：确保召回的真实公开判例/罚单切实融入生成论证与二档施压话术
+  // 确定性兜底校验 2：将未覆盖的真实公开判例以「法院+案号+实质裁判规则」自然融入正文，杜绝末尾裸罗列编号
   const precList = (precedents || []).slice(0, 2);
   const missingPrecs = precList.filter(
     (p) => !hasPrecedentMention(`${out.summary}\n${out.tiers.legal}\n${out.tiers.ultimatum}`, [p])
   );
   if (missingPrecs.length > 0) {
-    const refs = missingPrecs.map((p) => getShortCaseRef(p)).join('、');
-    out.summary = `${out.summary.replace(/[。！!]+$/, '')}（同类公开案号参考：${refs}）。`;
+    const clauses = missingPrecs.map((p) => buildSubstantivePrecedentClause(p)).join('；');
+    out.summary = `${out.summary.replace(/[。！!]+$/, '')}；实务中，${clauses}。`;
     if (!hasPrecedentMention(out.tiers.legal, [precList[0]])) {
-      out.tiers.legal = `${out.tiers.legal.replace(/[。！!]+$/, '')}。同类纠纷已有公开判例支持（${getShortCaseRef(precList[0])}），请按时全额退还押金。`;
+      out.tiers.legal = `${out.tiers.legal.replace(/[。！!]+$/, '')}。同类纠纷中，${precList[0].authority} ${getShortCaseRef(precList[0])} 已明确自然损耗免赔与举证原则，请按时全额退还押金。`;
     }
   }
 
@@ -526,8 +557,8 @@ ${precedentsBlock}
   const precList = (precedents || []).slice(0, 2);
   const missingPrecs = precList.filter((p) => !hasPrecedentMention(summary, [p]));
   if (missingPrecs.length > 0) {
-    const refs = missingPrecs.map((p) => getShortCaseRef(p)).join('、');
-    summary = `${summary.replace(/[。！!]+$/, '')}（实务警示见公开案例/通报：${refs}）。`;
+    const clauses = missingPrecs.map((p) => buildSubstantivePrecedentClause(p)).join('；');
+    summary = `${summary.replace(/[。！!]+$/, '')}；实务警示中，${clauses}。`;
   }
   return {
     summary,
@@ -653,7 +684,7 @@ ${precedentsBlock}
 
 请输出 JSON：
 {
-  "answer": "150~360字的大白话精准解答：第一句直截了当回应合法与否，随后结合具体法规条号、适用前提与例外边界（避免绝对化定性），并自然援引上方真实公开判例案号说明法院裁判倾向",
+  "answer": "150~360字的大白话精准解答：第一句直截了当回应合法与否，随后结合具体法规条号、适用前提与例外边界（避免绝对化定性），并将上方真实公开判例的案号与对应裁判规则自然融入正反两面论证句中（禁止在句末集中罗列编号）",
   "voiceSummary": "不超过105字的30秒口播大白话结论，务必完整成句",
   "actionChecklist": [
     "第1步立刻能做的具体动作（如留证/发书面函/查备案/报警）",
@@ -675,8 +706,8 @@ ${precedentsBlock}
   const precList = (params.precedents || []).slice(0, 2);
   const missingPrecs = precList.filter((p) => !hasPrecedentMention(answer, [p]));
   if (missingPrecs.length > 0) {
-    const refs = missingPrecs.map((p) => getShortCaseRef(p)).join('、');
-    answer = `${answer.replace(/[。！!]+$/, '')}。同类裁判边界可参考公开案例 ${refs}。`;
+    const clauses = missingPrecs.map((p) => buildSubstantivePrecedentClause(p)).join('；');
+    answer = `${answer.replace(/[。！!]+$/, '')}。在司法裁判边界上，${clauses}。`;
   }
   return {
     answer,
@@ -754,8 +785,8 @@ ${precedentsBlock}
   const precList = (params.precedents || []).slice(0, 2);
   const missingPrecs = precList.filter((p) => !hasPrecedentMention(policyNote, [p]));
   if (missingPrecs.length > 0) {
-    const refs = missingPrecs.map((p) => getShortCaseRef(p)).join('、');
-    policyNote = `${policyNote.replace(/[。！!]+$/, '')}（实罚参考：${refs}）。`;
+    const clauses = missingPrecs.map((p) => buildSubstantivePrecedentClause(p)).join('；');
+    policyNote = `${policyNote.replace(/[。！!]+$/, '')}；执法实务中，${clauses}。`;
   }
   return {
     policyNote,

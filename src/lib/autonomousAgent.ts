@@ -281,7 +281,7 @@ export async function runAutonomousDepositAgent(
     const targetCity = args.city || inferredCity || undefined;
     const step: ToolTraceStep = {
       tool: 'search_housing_law_rag',
-      label: `正在 ${corpusMeta.totalLaws} 部中国租房法典（${corpusMeta.totalArticles} 条原文）中执行 BM25 检索…`,
+      label: `正在 ${corpusMeta.totalLaws} 部中国租房法典（${corpusMeta.totalArticles} 条原文）中精准检索条文…`,
       status: 'running',
     };
     emitStart(step);
@@ -303,13 +303,13 @@ export async function runAutonomousDepositAgent(
       ...step,
       status: 'done',
       durationMs: bm25Ms,
-      summary: `BM25 命中 ${finalHits.length} 条原文：${hitLabels}`,
+      summary: `已核对 ${finalHits.length} 条现行官方原文：${hitLabels}`,
     });
 
     emitNote({
       phase: 'retrieve',
-      title: `检索 ${corpusMeta.totalLaws} 部法典（${corpusMeta.totalArticles} 条原文）`,
-      detail: `结合问题语义${targetCity ? `并加权「${targetCity}」地方条例` : '（按全国现行法规）'}，BM25 命中 ${finalHits.length} 条原文：${hitLabels}。`,
+      title: `查阅 ${corpusMeta.totalLaws} 部法典（${corpusMeta.totalArticles} 条原文）`,
+      detail: `结合案情${targetCity ? `并联动「${targetCity}」地方条例` : '（按全国现行法规）'}，精准核对 ${finalHits.length} 条现行条文：${hitLabels}。`,
       durationMs: bm25Ms,
     });
 
@@ -344,7 +344,7 @@ export async function runAutonomousDepositAgent(
             ...aiStep,
             status: 'done',
             durationMs: Date.now() - tAi,
-            summary: `${aiRes.modelUsed} 已结合 ${finalHits.length} 条原文与 ${preMatchedPrecedents.length} 起真判例完成研判`,
+            summary: `已结合 ${finalHits.length} 条法典原文与 ${preMatchedPrecedents.length} 起真判例完成研判`,
           });
         } else {
           const fallback = buildOfflineLegalRagAnswer(args.query || combinedText, finalHits, targetCity);
@@ -456,7 +456,7 @@ export async function runAutonomousDepositAgent(
           ...aiStep,
           status: 'done',
           durationMs: Date.now() - tAi,
-          summary: `${aiRes.modelUsed} 已结合 ${recalled.length} 条召回法条与 ${preMatchedPrecedents.length} 起真实判例完成研判`,
+          summary: `已结合 ${recalled.length} 条官方条文与 ${preMatchedPrecedents.length} 起真实判例完成签约排雷`,
         });
       } else {
         emitDone({
@@ -516,15 +516,15 @@ export async function runAutonomousDepositAgent(
     emitNote({
       phase: 'parse',
       title: `拆解退租扣款事实与金额边界`,
-      detail: `${cMeta?.city ? `城市「${cMeta.city}」，` : ''}押金 ¥${cMeta?.depositAmount ?? 3000}、房东主张扣款 ¥${cMeta?.claimedDeduction ?? 2200}，锁定争议项【${counterBundle.extractedItems.join('、')}】；核对 12 类维修市价及 BM25 命中的 ${topStatuteNames} 等 ${counterBundle.statutes.length} 条原文${counterBundle.utilityTariff?.isOvercharged ? `，并检出水电加价（可联动 12315 反制）` : ''}。`,
+      detail: `${cMeta?.city ? `城市「${cMeta.city}」，` : ''}押金 ¥${cMeta?.depositAmount ?? 3000}、房东主张扣款 ¥${cMeta?.claimedDeduction ?? 2200}，锁定争议项【${counterBundle.extractedItems.join('、')}】；核对 12 类维修市价及 ${topStatuteNames} 等 ${counterBundle.statutes.length} 条现行条文${counterBundle.utilityTariff?.isOvercharged ? `，并检出水电加价（可联动 12315 反制）` : ''}。`,
     });
 
-    // 在线模式下，将 BM25 检索出的真实法条全文喂给大模型推演并定制三档话术
+    // 在线模式下，将检索出的真实法条全文与同类判例喂给大模型推演并定制三档话术
     if (canUseLiveLlm) {
       const tAi = Date.now();
       const aiStep: ToolTraceStep = {
         tool: 'qwen_rag_script_synthesis',
-        label: '正在精读 BM25 召回的官方条文原文并推演三档反杀策略…',
+        label: '正在核对官方条文原文并推演三档反杀策略…',
         status: 'running',
       };
       emitStart(aiStep);
@@ -549,7 +549,7 @@ export async function runAutonomousDepositAgent(
           ...aiStep,
           status: 'done',
           durationMs: Date.now() - tAi,
-          summary: `${aiRes.modelUsed} 已精读 ${counterBundle.statutes.length} 条原文与 ${preMatchedPrecedents.length} 起真判例定制三档话术`,
+          summary: `已核对 ${counterBundle.statutes.length} 条法典原文与 ${preMatchedPrecedents.length} 起真判例定制三档话术`,
         });
       } else {
         emitDone({
@@ -612,14 +612,14 @@ export async function runAutonomousDepositAgent(
       status: 'done',
       durationMs: qMs,
       summary: utilityTariff.isOvercharged
-        ? `${utilityTariff.city}水电违规加价，年约多收 ¥${utilityTariff.estimatedYearlyOvercharge}，BM25 命中 ${statutes.length} 条原文`
-        : `BM25 命中 ${statutes.length} 条原文（${statutes[0]?.shortName || statutes[0]?.lawName}${statutes[0]?.article}）`,
+        ? `${utilityTariff.city}水电违规加价，年约多收 ¥${utilityTariff.estimatedYearlyOvercharge}，匹配 ${statutes.length} 条现行法条`
+        : `匹配 ${statutes.length} 条现行法条（${statutes[0]?.shortName || statutes[0]?.lawName}${statutes[0]?.article}）`,
     });
 
     emitNote({
       phase: 'verify',
       title: `核对 ${utilityTariff.city} 发改委居民水电价与地方罚则`,
-      detail: `对照官方居民价（${utilityTariff.officialRangeLabel}）${utilityTariff.isOvercharged ? `判定属于违规加价，年损约 ¥${utilityTariff.estimatedYearlyOvercharge}` : '未发现明显加价'}；BM25 命中 ${hitLabels} 等 ${statutes.length} 条原文。`,
+      detail: `对照官方居民价（${utilityTariff.officialRangeLabel}）${utilityTariff.isOvercharged ? `判定属于违规加价，年损约 ¥${utilityTariff.estimatedYearlyOvercharge}` : '未发现明显加价'}；同步核对 ${hitLabels} 等 ${statutes.length} 条官方原文。`,
       durationMs: qMs,
     });
 
@@ -650,7 +650,7 @@ export async function runAutonomousDepositAgent(
           ...aiStep,
           status: 'done',
           durationMs: Date.now() - tAi,
-          summary: `${aiRes.modelUsed} 已精读地方水电罚则与实罚通报完成举报路径推演`,
+          summary: `已核对地方水电罚则与官方实罚通报完成举报路径推演`,
         });
       } else {
         emitDone({

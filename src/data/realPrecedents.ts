@@ -10,10 +10,10 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
     kind: 'court_case',
     category: '擅自进门与逼迁',
     title: '彭某莉诉李某华、陈某峰房屋租赁合同纠纷案（擅自频繁带人看房侵害居住安宁）',
-    caseNumber: '人民法院案例库 入库编号 2026-07-2-116-001 · （2025）闽03民终1384号',
-    authority: '福建省莆田市中级人民法院（二审）/ 涵江区人民法院（一审）',
+    caseNumber: '（2025）闽03民终1384号',
+    authority: '福建省莆田市中级人民法院',
     cityScope: '全国参考',
-    dateLabel: '2025年终审 · 2026年入库',
+    dateLabel: '2025年终审 · 人民法院案例库 2026-07-2-116-001',
     factsSummary:
       '租赁期内，出租人未经承租人同意擅自允许他人频繁入户看房，严重干扰承租人正常生活与住宅安宁，承租人主张解除合同并退还押金、赔偿违约金。',
     rulingSummary:
@@ -31,10 +31,10 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
     kind: 'court_case',
     category: '甲醛与安全解约',
     title: '王某诉郭某房屋租赁合同纠纷案（房屋甲醛超标单方委托检测解约退押金）',
-    caseNumber: '人民法院案例库 入库编号 2024-07-2-111-005 · （2023）沪0113民初34603号',
+    caseNumber: '（2023）沪0113民初34603号',
     authority: '上海市宝山区人民法院',
     cityScope: '上海 / 全国参考',
-    dateLabel: '2023年判决 · 2024年入库',
+    dateLabel: '2023年判决 · 人民法院案例库 2024-07-2-111-005',
     factsSummary:
       '租客入住后发现新装修房屋异味刺鼻、甲醛超标，要求共同检测遭房东拒绝后，自行委托具备资质的检测机构检测并诉请解除合同、退还租金和押金。',
     rulingSummary:
@@ -52,10 +52,10 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
     kind: 'court_case',
     category: '买卖不破租赁',
     title: '彭某与张某执行监督案（所有权变动与带租拍卖不破合法租赁权）',
-    caseNumber: '人民法院案例库 入库编号 2024-17-5-203-007 · （2021）豫执监352号',
-    authority: '河南省高级人民法院（最高法案例库入库参考案例）',
+    caseNumber: '（2021）豫执监352号',
+    authority: '河南省高级人民法院',
     cityScope: '全国参考',
-    dateLabel: '2024年入库',
+    dateLabel: '2024年入库 · 人民法院案例库 2024-17-5-203-007',
     factsSummary:
       '租赁房屋在租客依法占有期间发生所有权变动（带租拍卖/过户），新买受人与原承租人就租赁合同效力及租金归属产生争议。',
     rulingSummary:
@@ -72,10 +72,10 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
     kind: 'court_case',
     category: '买卖不破租赁',
     title: '某川公司与某明房地产公司案（先抵后租与多次续签租赁权设立时点认定）',
-    caseNumber: '人民法院案例库 入库编号 2026-17-5-203-002 · （2025）最高法执监266号',
+    caseNumber: '（2025）最高法执监266号',
     authority: '最高人民法院',
     cityScope: '全国参考',
-    dateLabel: '2025年裁定 · 2026年入库',
+    dateLabel: '2025年裁定 · 人民法院案例库 2026-17-5-203-002',
     factsSummary:
       '房屋在出租或续签前已设立抵押权，因抵押权实现发生所有权变动，承租人主张“买卖不破租赁”对抗买受人。',
     rulingSummary:
@@ -195,10 +195,10 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
     kind: 'court_case',
     category: '二房东与长收短付',
     title: '杭州长租公寓“长收短付”爆雷致房东收房案（押二付三/年付资金风险）',
-    caseNumber: '（2019）浙0104民初7421号 · 关联刑案（2019）浙0105刑初397号',
-    authority: '浙江省杭州市江干区人民法院 / 拱墅区人民法院',
+    caseNumber: '（2019）浙0104民初7421号',
+    authority: '浙江省杭州市江干区人民法院',
     cityScope: '杭州 / 全国参考',
-    dateLabel: '杭州典型案例',
+    dateLabel: '杭州典型案例 · 关联刑案（2019）浙0105刑初397号',
     factsSummary:
       '长租公寓（二房东）采取“高收低租、长收短付”模式诱导租客押二付三或年付，资金链断裂欠付大房东租金后失联，大房东解除主合同收回房屋；同期拱墅区同类卷款潜逃案被以合同诈骗罪判刑。',
     rulingSummary:
@@ -237,10 +237,10 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
     kind: 'court_case',
     category: '甲醛与安全解约',
     title: '最高法指导案例第170号：饶国礼诉某物资供应站等房屋租赁纠纷案（危房/严重隐患合同无效）',
-    caseNumber: '最高人民法院指导案例170号 · 入库编号 2021-18-2-111-001 · （2019）最高法民再97号',
+    caseNumber: '（2019）最高法民再97号',
     authority: '最高人民法院',
     cityScope: '全国指导案例',
-    dateLabel: '最高法指导案例',
+    dateLabel: '最高法指导案例170号 · 入库编号 2021-18-2-111-001',
     factsSummary:
       '出租方将存在严重结构安全隐患的房屋对外出租，双方就合同效力及损失分担产生争议。',
     rulingSummary:

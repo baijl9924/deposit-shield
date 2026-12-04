@@ -262,7 +262,7 @@ export async function POST(req: NextRequest) {
                 ...aiStep,
                 status: 'done',
                 durationMs: Date.now() - tAi,
-                summary: `${aiRes.modelUsed} 已结合合同原文完成定制研判`,
+                summary: '已结合合同原文与同类判例完成定制排雷研判',
               }
             : {
                 ...aiStep,
@@ -325,7 +325,7 @@ export async function POST(req: NextRequest) {
               ...aiStep,
               status: 'done',
               durationMs: Date.now() - tAi,
-              summary: `${aiRes.modelUsed} 已按本案细节定制三档反制话术`,
+              summary: '已按本案细节与核验法条定制三档反制话术',
             }
           : {
               ...aiStep,

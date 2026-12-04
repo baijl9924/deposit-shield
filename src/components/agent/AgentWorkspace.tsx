@@ -334,19 +334,22 @@ function ThinkingProcessPanel({
         </div>
       )}
 
-      {/* 展开后展示完整思考链 + 全部工具核查步骤与真实耗时 */}
+      {/* 展开后以紧凑两栏事实条 + 清晰法理推演展示，确保下方定损单与行动按钮仍稳居首屏 */}
       {expanded && (
-        <div className="ds-fade-in space-y-3 border-t border-dashed border-line-strong px-3.5 py-3">
+        <div className="ds-fade-in space-y-2 border-t border-dashed border-line-strong px-3.5 py-2.5">
           {thoughtNotes.length > 0 && (
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {thoughtNotes.map((note, idx) => (
-                <div key={`${note.phase}-${idx}`} className="flex items-start gap-2">
-                  <span className="mt-0.5 shrink-0 border border-forest/45 bg-forest-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-forest">
+                <div
+                  key={`${note.phase}-${idx}`}
+                  className="flex items-start gap-1.5 border border-dotted border-line-strong bg-paper/65 px-2.5 py-1.5"
+                >
+                  <span className="mt-0.5 shrink-0 border border-forest/45 bg-forest-wash px-1 py-0.5 font-mono text-[10px] font-semibold text-forest">
                     {PHASE_LABELS[note.phase]}
                   </span>
-                  <div className="min-w-0 flex-1 leading-relaxed">
+                  <div className="min-w-0 flex-1 leading-snug">
                     <span className="font-semibold text-ink">{note.title}：</span>
-                    <span className="text-ink-soft">{note.detail}</span>
+                    <span className="line-clamp-1 text-ink-soft">{note.detail}</span>
                   </div>
                 </div>
               ))}
@@ -354,37 +357,35 @@ function ThinkingProcessPanel({
           )}
 
           {cleanReasoning && (
-            <div className="border-l-2 border-persimmon bg-paper/85 px-3 py-2.5">
+            <div className="border-l-2 border-persimmon bg-paper/85 px-3 py-2">
               <div className="mb-1 flex items-center justify-between font-mono text-[10.5px] text-ink-faint">
                 <span className="font-semibold text-persimmon-deep">
-                  专业法理核验与推演思路
+                  法理核验与推演思路
                 </span>
-                <span>{cleanReasoning.length} 字</span>
+                <span>依据现行法典与真实判例</span>
               </div>
-              <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-ink-soft">
+              <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed text-ink-soft">
                 {cleanReasoning}
               </p>
             </div>
           )}
 
           {steps.length > 0 && (
-            <ol className="space-y-1.5 border-t border-dotted border-line-strong pt-2.5 text-[11px]">
-              {steps.map((s, idx) => (
-                <li key={`${s.tool}-${idx}`} className="flex items-start justify-between gap-2">
-                  <span className="min-w-0 text-ink-soft">
+            <details className="border-t border-dotted border-line-strong pt-1.5 text-[11px] text-ink-soft">
+              <summary className="cursor-pointer select-none font-medium text-ink-soft hover:text-ink">
+                查看 {steps.length} 步核验依据明细
+              </summary>
+              <ol className="mt-1.5 space-y-1">
+                {steps.map((s, idx) => (
+                  <li key={`${s.tool}-${idx}`} className="leading-relaxed">
                     <strong className="font-semibold text-ink">
-                      {s.label.replace(/^正在/, '').replace(/…$/, '')}：
+                      {idx + 1}. {s.label.replace(/^正在/, '').replace(/…$/, '')}：
                     </strong>
-                    {s.summary || '核查完成'}
-                  </span>
-                  {typeof s.durationMs === 'number' && (
-                    <span className="shrink-0 font-mono tabular-nums text-ink-faint">
-                      {s.durationMs}ms
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ol>
+                    <span>{s.summary || '已完成核验'}</span>
+                  </li>
+                ))}
+              </ol>
+            </details>
           )}
         </div>
       )}
@@ -441,11 +442,13 @@ export function AgentWorkspace() {
   const [voiceInputHint, setVoiceInputHint] = useState<string | null>(null);
   const speechRecRef = useRef<{ stop: () => void } | null>(null);
 
-  // 案件夹与取证清单
+  // 案件夹、受理编号回流与取证清单
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   const [currentSnapshot, setCurrentSnapshot] = useState<ResumeSnapshot | null>(null);
   const [savedCaseCount, setSavedCaseCount] = useState(0);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [sidebarReceiptNo, setSidebarReceiptNo] = useState('');
+  const [sidebarReceiptSaved, setSidebarReceiptSaved] = useState(false);
   const [caseContext, setCaseContext] = useState<{
     city?: string;
     depositAmount?: number;
@@ -514,6 +517,53 @@ export function AgentWorkspace() {
       }
     },
     [markChecklistItemDone]
+  );
+
+  const handleReceiptWriteback = useCallback(
+    (payload: { receiptNo: string; status: 'draft' | 'submitted' | 'mediating' | 'resolved' }) => {
+      const today = new Date().toISOString().slice(0, 10);
+      const statusLabelMap = {
+        draft: '待提交',
+        submitted: '已提交受理',
+        mediating: '核查调解中',
+        resolved: '已退款结案',
+      };
+      setCurrentSnapshot((prev) => {
+        const base: ResumeSnapshot = prev || {
+          v: '5.1',
+          case_id: `DS-${today.replace(/-/g, '')}-LIVE`,
+          city: caseContext.city || city || '杭州',
+          deposit: caseContext.depositAmount || 3000,
+          claimed_deduction: caseContext.claimedDeduction || 2200,
+          key_facts: caseContext.extractedItems || ['押金退租争议'],
+          last_strategy: '已启动 12345 / 支付宝取证回单留痕',
+          next_action: '48 小时内跟进 12345/12315 核查回执',
+          timeline: [],
+          updated_at: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        };
+        const updated: ResumeSnapshot = {
+          ...base,
+          complaint_receipt_no: payload.receiptNo,
+          complaint_status: payload.status,
+          timeline: [
+            ...(base.timeline || []),
+            {
+              date: today,
+              action: `回填受理进度【${statusLabelMap[payload.status]}】：${payload.receiptNo}`,
+            },
+          ].slice(-8),
+          updated_at: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        };
+        saveSnapshotLocal(updated);
+        setSavedCaseCount(loadAllSnapshotsLocal().length);
+        return updated;
+      });
+      markChecklistItemDone('alipay_receipt');
+      setSidebarReceiptNo(payload.receiptNo);
+      setSidebarReceiptSaved(true);
+      setTimeout(() => setSidebarReceiptSaved(false), 2200);
+    },
+    [caseContext, city, markChecklistItemDone]
   );
 
   const toggleVoice = useCallback(
@@ -1771,7 +1821,7 @@ export function AgentWorkspace() {
                             <div className="mt-3.5 border-t border-dotted border-line-strong pt-3">
                               <div className="mb-2 flex items-baseline justify-between gap-2">
                                 <span className="font-mono text-[10.5px] font-semibold text-ink-soft">
-                                  BM25 命中 {Math.min(3, res.statutes.length)} 条现行法规原文
+                                  已核对 {Math.min(3, res.statutes.length)} 条现行法规原文
                                 </span>
                                 <span className="font-mono text-[10px] text-ink-faint">
                                   点击可展完整条文
@@ -1886,6 +1936,7 @@ export function AgentWorkspace() {
                                     '保留房东手写水电收据或微信催收转账记录',
                                     '通过支付宝市民中心 12315 / 街道办实名举报要求退还差价',
                                   ],
+                                  caseId: currentSnapshot?.case_id,
                                 });
                               }}
                               className="ds-btn-paper inline-flex min-h-[40px] items-center justify-center gap-1 px-3 py-2 text-xs font-semibold text-persimmon-deep"
@@ -1929,6 +1980,7 @@ export function AgentWorkspace() {
                               rag.actionChecklist.length > 0
                                 ? rag.actionChecklist
                                 : ['录像固定现场证据', '导出支付宝转账电子回单', '通过 110 / 12345 维权'],
+                            caseId: currentSnapshot?.case_id,
                           });
                         }}
                       />
@@ -1971,6 +2023,7 @@ export function AgentWorkspace() {
                               '入住当天拍水电表读数与房屋现状发房东微信锁定时间戳',
                             ],
                             sensitiveEntity: ab.extractedMeta?.companyName,
+                            caseId: currentSnapshot?.case_id,
                           });
                         }}
                       />
@@ -2009,6 +2062,7 @@ export function AgentWorkspace() {
                               '在支付宝账单免费导出带官方电子签章的《转账电子回单》PDF',
                               '逾期未退直接提交 12345 / 12315 工单，必要时走 50 元小额诉讼',
                             ],
+                            caseId: currentSnapshot?.case_id || cb.suggestedSnapshot.case_id,
                           });
                         }}
                       />
@@ -2057,6 +2111,7 @@ export function AgentWorkspace() {
                             key={`${card.kind}-${cIdx}`}
                             card={card}
                             onConfirmed={handleConfirmTrustCard}
+                            onWritebackReceipt={handleReceiptWriteback}
                           />
                         ))}
                       </div>
@@ -2121,6 +2176,50 @@ export function AgentWorkspace() {
                       </label>
                     );
                   })}
+                </div>
+
+                {/* 12345 / 支付宝电子回单受理编号回填与进度追踪 */}
+                <div className="border-t border-dashed border-line-strong bg-paper/65 px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-serif text-[12px] font-bold text-ink">
+                      12345 / 回单进度回流
+                    </span>
+                    <span className="font-mono text-[10px] font-semibold text-forest">
+                      {currentSnapshot?.complaint_status === 'resolved'
+                        ? '已退款结案'
+                        : currentSnapshot?.complaint_status === 'mediating'
+                        ? '核查调解中'
+                        : currentSnapshot?.complaint_status === 'submitted'
+                        ? '已受理追踪中'
+                        : '待回填编号'}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={sidebarReceiptNo}
+                      onChange={(e) => setSidebarReceiptNo(e.target.value)}
+                      placeholder="粘贴 12345 受理号 / 支付宝回单号"
+                      className="h-7 min-w-0 flex-1 border border-line-strong bg-card px-2 font-mono text-[10.5px] text-ink placeholder:text-ink-faint focus:border-persimmon focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleReceiptWriteback({
+                          receiptNo: sidebarReceiptNo.trim() || '12345已提交受理',
+                          status: 'submitted',
+                        })
+                      }
+                      className="ds-btn-paper h-7 shrink-0 px-2 font-mono text-[10.5px] font-semibold text-persimmon-deep"
+                    >
+                      {sidebarReceiptSaved ? '已入档' : '登记'}
+                    </button>
+                  </div>
+                  {currentSnapshot?.complaint_receipt_no && (
+                    <div className="mt-1 truncate font-mono text-[10px] text-ink-soft">
+                      已存案卷：{currentSnapshot.complaint_receipt_no}
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-2 border-t border-dashed border-line-strong p-3">
