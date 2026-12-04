@@ -334,22 +334,22 @@ function ThinkingProcessPanel({
         </div>
       )}
 
-      {/* 展开后以紧凑两栏事实条 + 清晰法理推演展示，确保下方定损单与行动按钮仍稳居首屏 */}
+      {/* 展开后以紧凑两栏事实条 + 高对比清晰法理推演展示，确保下方定损单与行动按钮稳居首屏 */}
       {expanded && (
-        <div className="ds-fade-in space-y-2 border-t border-dashed border-line-strong px-3.5 py-2.5">
+        <div className="ds-fade-in space-y-2 border-t border-dashed border-line-strong px-3.5 py-2">
           {thoughtNotes.length > 0 && (
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {thoughtNotes.map((note, idx) => (
                 <div
                   key={`${note.phase}-${idx}`}
-                  className="flex items-start gap-1.5 border border-dotted border-line-strong bg-paper/65 px-2.5 py-1.5"
+                  className="flex items-start gap-1.5 border border-dotted border-line-strong bg-paper/75 px-2.5 py-1.5"
                 >
                   <span className="mt-0.5 shrink-0 border border-forest/45 bg-forest-wash px-1 py-0.5 font-mono text-[10px] font-semibold text-forest">
                     {PHASE_LABELS[note.phase]}
                   </span>
-                  <div className="min-w-0 flex-1 leading-snug">
+                  <div className="min-w-0 flex-1 text-[12px] leading-snug">
                     <span className="font-semibold text-ink">{note.title}：</span>
-                    <span className="line-clamp-1 text-ink-soft">{note.detail}</span>
+                    <span className="line-clamp-1 text-ink/80">{note.detail}</span>
                   </div>
                 </div>
               ))}
@@ -357,14 +357,14 @@ function ThinkingProcessPanel({
           )}
 
           {cleanReasoning && (
-            <div className="border-l-2 border-persimmon bg-paper/85 px-3 py-2">
-              <div className="mb-1 flex items-center justify-between font-mono text-[10.5px] text-ink-faint">
+            <div className="border-l-2 border-persimmon bg-paper/90 px-3 py-2">
+              <div className="mb-1 flex items-center justify-between font-mono text-[10.5px] text-ink-soft">
                 <span className="font-semibold text-persimmon-deep">
                   法理核验与推演思路
                 </span>
                 <span>依据现行法典与真实判例</span>
               </div>
-              <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed text-ink-soft">
+              <p className="max-h-28 overflow-y-auto whitespace-pre-wrap text-[12.5px] leading-relaxed text-ink/90">
                 {cleanReasoning}
               </p>
             </div>
@@ -1412,7 +1412,7 @@ export function AgentWorkspace() {
                       '刚看中杭州朝晖一套房，帮我审一下这份合同，查查甲方公司风险和水电加价，顺便整理支付宝电子回单证据清单，再带我练一轮怎么跟房东谈。',
                       {
                         contractText: SAMPLE_CONTRACT_TEXT,
-                        imageUrl: '/samples/sample-contract.jpg',
+                        imageUrl: '/samples/sample-contract-redacted.jpg',
                         ocrLines: SAMPLE_CONTRACT_OCR_LINES,
                         explicitCity: '杭州',
                       }
@@ -1585,8 +1585,8 @@ export function AgentWorkspace() {
 
         {/* 视图 5：专心办案结果流（居中清晰排版 + 桌面右侧粘性取证清单，移动单手首屏精简不遮挡） */}
         {showActiveCase && (
-          <div className="mx-auto max-w-[1000px] px-3.5 pb-12 pt-3 sm:px-6 sm:py-5 lg:grid lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start lg:gap-6">
-            <div className="min-w-0 space-y-2.5 sm:space-y-4">
+          <div className="mx-auto max-w-[1000px] px-3.5 pb-12 pt-2.5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start lg:gap-6">
+            <div className="min-w-0 space-y-2.5 sm:space-y-3">
               {messages.map((msg, idx) => {
                 const isLast = idx === messages.length - 1;
 
@@ -1594,14 +1594,14 @@ export function AgentWorkspace() {
                   return (
                     <div
                       key={msg.id}
-                      className="ds-enter border border-line-strong bg-paper-deep px-3 py-2 text-[11.5px] text-ink sm:px-4 sm:py-3 sm:text-xs"
+                      className="ds-enter border border-line-strong bg-paper-deep px-3 py-2 text-[12px] text-ink sm:px-3.5 sm:py-2.5 sm:text-[12.5px]"
                     >
-                      <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center justify-between gap-2.5">
                         <div className="min-w-0 flex-1">
-                          <span className="font-mono text-[10px] font-semibold text-persimmon-deep">
+                          <span className="font-mono text-[10.5px] font-semibold text-persimmon-deep">
                             我的情况 ·
                           </span>{' '}
-                          <span className="line-clamp-2 leading-relaxed sm:line-clamp-none">
+                          <span className="line-clamp-2 leading-snug text-ink">
                             {msg.text}
                           </span>
                         </div>
@@ -2333,7 +2333,7 @@ export function AgentWorkspace() {
                 type="text"
                 value={followUpInput}
                 onChange={(e) => setFollowUpInput(e.target.value)}
-                placeholder="贴房东的新回复，或接着追问（如“房东说必须扣 1000 怎么办”）"
+                placeholder="贴房东新回复，或继续追问…"
                 aria-label="输入租房合同条款或押金扣款情况"
                 className="h-10 min-w-0 flex-1 border border-line-strong bg-card px-3 text-sm text-ink placeholder:text-ink-faint focus:border-persimmon focus:outline-none"
               />

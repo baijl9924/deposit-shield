@@ -347,8 +347,8 @@ export async function runDepositCounterPipeline(
   const tiers = [
     {
       level: 'gentle' as const,
-      label: '第一档 · 温和试探版（举证责任倒置）',
-      goal: '不撕破脸，把“证明损坏与合理价格”的举证责任甩回给房东',
+      label: '第一档 · 温和试探版（要求房东举证）',
+      goal: '不撕破脸，让房东按“谁主张谁举证”拿出原始发票与第三方报价单',
       message: `房东您好，针对您提出的【${itemPhrase}】要扣 ${claimedDeduction} 元，这个数额确实远超合理范围，我无法接受。如果是正常居住产生的自然损耗，按规定是不需要赔偿的；如果您认为其中存在人为损坏，麻烦您发一下：1）物品原始购买发票（核对使用年限折旧）；2）正规第三方师傅的明细维修报价单；3）对应损坏的清晰对比照。咱们按真实合理凭证核对清楚后，麻烦把剩余押金原路退回，谢谢。`,
     },
     {
@@ -399,7 +399,7 @@ export async function runDepositCounterPipeline(
 
   return {
     mode: 'deposit_counter',
-    summary: `已动态拆解争议项【${itemPhrase}】：房东扣款 ¥${claimedDeduction} 缺乏票据与法律依据，建议按“举证责任倒置 → 法条+市场价锚定 → 12345工单通牒”三步反杀。`,
+    summary: `已动态拆解争议项【${itemPhrase}】：房东扣款 ¥${claimedDeduction} 缺乏票据与法律依据，建议按“要求房东举证 → 法条+市场价锚定 → 12345工单通牒”三步反杀。`,
     voiceSummary,
     extractedItems,
     landlordTricks,

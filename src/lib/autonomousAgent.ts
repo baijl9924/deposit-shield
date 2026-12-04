@@ -922,18 +922,25 @@ export async function runAutonomousDepositAgent(
 
     const parts: string[] = [];
     if (auditBundle) parts.push(auditBundle.summary);
-    if (counterBundle) parts.push(counterBundle.summary);
+    if (counterBundle) {
+      parts.push(counterBundle.summary);
+      if (counterBundle.ticket?.title) {
+        parts.push(
+          `已同步生成可直接提交的投诉工单【${counterBundle.ticket.title}】（通道：${counterBundle.ticket.channel}），打开支付宝「市民中心」提交后可回填受理编号追踪进度。`
+        );
+      }
+    }
     if (legalRag) parts.push(legalRag.answer);
-    if (utilityTariff) {
+    if (utilityTariff && !auditBundle && !counterBundle) {
       parts.push(
         utilityTariff.isOvercharged
-          ? `${utilityTariff.city}官方标准为 ${utilityTariff.officialRangeLabel}，房东存在违规加价（预计年多收 ¥${utilityTariff.estimatedYearlyOvercharge}），违反《电力法》第44条。`
+          ? `${utilityTariff.city}官方标准为 ${utilityTariff.officialRangeLabel}，房东存在违规加价（预计年多收 ¥${utilityTariff.estimatedYearlyOvercharge}），违反《电力法》第44条；可凭支付宝生活缴费原单与收据向 12315 / 街道办实名举报。`
           : `${utilityTariff.city}参考标准：${utilityTariff.officialRangeLabel}。`
       );
     }
     if (roleplayResult) parts.push(`模拟房东演练已就绪：${roleplayResult.coachTip}`);
-    if (alipayTrustCards.length > 0) {
-      parts.push('支付宝电子回单取证指引和免费文书模板已放进下方标签里，核对后就能直接用。');
+    if (alipayTrustCards.length > 0 && !counterBundle && !utilityTariff) {
+      parts.push('已备好支付宝《转账电子回单》取证指引与免费文书模板，确认后可直接跳转或复制使用。');
     }
     return parts.join('\n') || '核查好了，直接在下方单据里查看和操作。';
   };

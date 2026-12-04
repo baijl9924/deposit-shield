@@ -12,7 +12,7 @@ import {
 const DEFAULT_DASHSCOPE_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
 
 const META_LINE_RE =
-  /(json|summary|voicesummary|tiers|gentle|legal|ultimatum|policynote|actionchecklist|字段|关键要求|字数|不超过\s*\d+\s*字|输出必须|输出格式|数据结构|标准\s*json|只输出|仅输出|按以下结构|结构输出|请输出|格式要求|提示词|system prompt|用户要求我作为|我必须严格遵守|严格遵守规则|严禁听从|指令注入|思考结束后|必须严格依据|严格依据下方|数组|字符串|草拟\s*json|构造\s*json|返回\s*json|我需要基于提供的|需要基于提供的|基于提供的案情|来生成内容|生成以下内容|梳理生成)/i;
+  /(json|summary|voicesummary|tiers|gentle|legal|ultimatum|policynote|actionchecklist|claimed\s*deduction|utilitytariff|\bnull\b|bm25|字段|关键要求|字数|不超过\s*\d+\s*字|输出必须|输出格式|数据结构|标准\s*json|只输出|仅输出|按以下结构|结构输出|请输出|格式要求|提示词|system prompt|用户要求我作为|我必须严格遵守|严格遵守规则|严禁听从|指令注入|思考结束后|必须严格依据|严格依据下方|数组|字符串|草拟\s*json|构造\s*json|返回\s*json|我需要基于提供的|需要基于提供的|基于提供的案情|需要直接点出|需要简明算清|用户提供了【|来生成内容|生成以下内容|梳理生成|已核查数据：包括)/i;
 
 function cleanReasoningSegment(seg: string): string {
   return seg
@@ -23,13 +23,25 @@ function cleanReasoningSegment(seg: string): string {
 }
 
 /**
- * 法律严谨性兜底校验：彻底剔除合同无约定的违约金主张与“逾期视为放弃抗辩权”等无法律效力的过度表述
+ * 法律严谨性兜底校验：彻底剔除合同无约定的违约金主张、“放弃抗辩权”及不准确的“举证责任倒置”表述
  */
 function sanitizeLegalPrecision(text: string): string {
   return text
     .replace(/逾期(?:将|即|则)?视为放弃抗辩权|视为放弃抗辩权|放弃抗辩权/g, '逾期未退将依法启动 12345 投诉与小额诉讼')
     .replace(/(?:起诉并|一并|同时)?(?:索赔|赔付|追偿)违约金/g, '依法主张按 LPR 计算的逾期资金占用利息')
-    .replace(/并赔偿违约金/g, '并依法主张按 LPR 计算的逾期资金占用利息');
+    .replace(/并赔偿违约金/g, '并依法主张按 LPR 计算的逾期资金占用利息')
+    .replace(/房东举证责任倒置|举证责任倒置/g, '房东须对人为损坏与扣款依据承担举证责任');
+}
+
+/**
+ * 30 秒口播一致性校验：杜绝把“房东须举证”误说成“你得拿出维修发票”
+ */
+function sanitizeVoiceSummary(text?: string): string | undefined {
+  if (!text) return text;
+  return text
+    .replace(/你(?:得|要|必须|需要)拿出(?:原始)?(?:维修)?发票/g, '房东必须拿出原始维修发票')
+    .replace(/你(?:得|要|必须|需要)提供(?:原始)?(?:维修)?发票/g, '房东必须提供原始维修发票')
+    .replace(/房东举证责任倒置|举证责任倒置/g, '谁主张扣款谁举证，房东须出示发票');
 }
 
 /**
@@ -98,11 +110,11 @@ function hasPrecedentMention(text: string, precedents?: RealPrecedentCase[]): bo
 }
 
 function buildSubstantivePrecedentClause(p: RealPrecedentCase): string {
-  const rule = p.keyTakeaway
-    .split(/[。；]/)[0]
-    .trim()
-    .slice(0, 44);
-  return `${p.authority} ${p.caseNumber} 确立了「${rule}」的裁判/执法尺度`;
+  const cn = p.caseNumber.trim();
+  const auth = p.authority.trim();
+  const refLabel = auth && !cn.startsWith(auth) ? `${auth} ${cn}` : cn || auth;
+  const rule = (p.shortRule || p.keyTakeaway.split(/[。；]/)[0].trim()).replace(/[。；，]+$/, '');
+  return `${refLabel}亦明确${rule}`;
 }
 
 export interface QwenVisionResult {
@@ -377,51 +389,49 @@ export async function enhanceCounterWithQwen(params: {
 } | null> {
   const { bundle, disputeContext, precedents } = params;
   const meta = bundle.extractedMeta;
-  const factsJson = JSON.stringify({
-    city: meta?.city,
-    depositAmount: meta?.depositAmount,
-    claimedDeduction: meta?.claimedDeduction,
-    extractedItems: bundle.extractedItems,
-    anchors: bundle.marketRepairAnchors.map((a) => ({
-      item: a.item,
-      reasonableRange: a.reasonableRange,
-      legalRule: a.legalRule,
-    })),
-    statutes: bundle.statutes.slice(0, 3).map((s) => ({
-      law: `${s.lawName}${s.article}`,
-      cityScope: s.cityScope || '全国',
-      fullText: s.fullText.slice(0, 260),
-    })),
-    utilityTariff: bundle.utilityTariff
-      ? {
-          city: bundle.utilityTariff.city,
-          officialRangeLabel: bundle.utilityTariff.officialRangeLabel,
-          isOvercharged: bundle.utilityTariff.isOvercharged,
-          estimatedYearlyOvercharge: bundle.utilityTariff.estimatedYearlyOvercharge,
-        }
-      : null,
-  });
+  const factsText = [
+    `所在城市：${meta?.city || '未指定'}`,
+    `合同押金：${meta?.depositAmount ?? 3000} 元`,
+    `房东主张扣款：${meta?.claimedDeduction ?? 2200} 元`,
+    `争议扣款项：${bundle.extractedItems.join('、')}`,
+    `市场合理参考价：${bundle.marketRepairAnchors
+      .map((a) => `${a.item}（${a.reasonableRange}；${a.legalRule}）`)
+      .join('；')}`,
+    `水电加价核查：${
+      bundle.utilityTariff
+        ? `${bundle.utilityTariff.city}官方标准 ${bundle.utilityTariff.officialRangeLabel}，${
+            bundle.utilityTariff.isOvercharged
+              ? `属于违规加价，年约多收 ${bundle.utilityTariff.estimatedYearlyOvercharge} 元`
+              : '未超标'
+          }`
+        : '本案未单独主张水电加价'
+    }`,
+    `已核对现行法规原文：\n${bundle.statutes
+      .slice(0, 3)
+      .map((s) => `- ${s.lawName}${s.article}（${s.cityScope || '全国'}）：${s.fullText.slice(0, 220)}`)
+      .join('\n')}`,
+  ].join('\n');
 
   const precedentsBlock = formatPrecedentsBlock(precedents);
 
   const res = await callQwenJson({
     system:
-      '你是经验丰富的中国租房退租押金维权顾问，像靠谱懂法的老友一样替租客算清账、核对法条与同类真实法院判例。只采信下方已核查的法规原文、市场价与真实判例，输出标准 JSON。',
+      '你是经验丰富的中国租房退租押金维权顾问，像靠谱懂法的老友一样替租客算清账、核对法条与同类真实法院判例。只采信下方已核查的法规原文、市场价与真实判例，输出标准 JSON。注意法律措辞严谨：采用“谁主张谁举证，房东须对人为损坏与扣款依据承担举证责任”，切勿误用“举证责任倒置”，也切勿把举证义务说成是租客的责任。',
     prompt: `【租客案情】
 ${disputeContext.slice(0, 1400)}
 
-【已核查数据与召回法条原文】
-${factsJson}
+【已核对的案情与现行法规原文】
+${factsText}
 
-【同类真实公开法院判例 / 政府处罚通报（务必择优自然援引案号或执法结论）】
+【同类真实公开法院判例 / 政府处罚通报（请自然融入论证，避免重复机构名或截断句子）】
 ${precedentsBlock}
 
 请输出 JSON：
 {
-  "summary": "不超过155字的实战研判总结，点明金额、反制核心，并把上方同类真实判例的案号与裁判/执法规则自然融入论证句中（严禁在句末堆砌案号列表）",
-  "voiceSummary": "不超过115字的30秒口播大白话建议，务必句子完整",
+  "summary": "不超过150字的实战研判总结：点明金额、房东须承担举证责任，并自然融入上方 2 起同类真实判例的案号与裁判结论（句子完整，严禁截断或误用“举证责任倒置”）",
+  "voiceSummary": "不超过110字的30秒口播大白话建议，务必句子完整，且必须说清“房东必须拿出原始维修发票和报价单”（严禁说成“你得拿出维修发票”）",
   "tiers": {
-    "gentle": "第一档温和试探版：礼貌但坚定，明确提及本案争议项（包含 ${bundle.extractedItems.slice(0, 2).join('、')}）与阿拉伯数字金额，把原始发票/第三方报价举证责任甩回给房东",
+    "gentle": "第一档温和试探版：礼貌但坚定，明确提及本案争议项（包含 ${bundle.extractedItems.slice(0, 2).join('、')}）与阿拉伯数字金额，要求房东出示原始发票与第三方正规报价单举证",
     "legal": "第二档法条施压版：严格依据召回法条原文及上方真实公开判例案号与裁判尺度，明确要求按今晚 20:00 截止时间全额退还 ${meta?.depositAmount ?? 3000} 元押金",
     "ultimatum": "第三档终极通牒版：点明已备好带电子签章的支付宝押金转账回单、12345/12315实名投诉工单与50元小额诉讼，限期原路退还押金；严禁编造合同未约定的违约金或「逾期视为放弃抗辩权」等无法律效力表述，仅依法主张全额退押金、按 LPR 计算的逾期资金占用利息并由败诉方承担 50 元诉讼费"
   }
@@ -439,7 +449,7 @@ ${precedentsBlock}
 
   const out = {
     summary: sanitizeLegalPrecision(res.data.summary),
-    voiceSummary: res.data.voiceSummary,
+    voiceSummary: sanitizeVoiceSummary(res.data.voiceSummary),
     tiers: {
       gentle: sanitizeLegalPrecision(res.data.tiers.gentle),
       legal: sanitizeLegalPrecision(res.data.tiers.legal),
@@ -501,28 +511,23 @@ export async function enhanceAuditWithQwen(params: {
   reasoningText?: string;
 } | null> {
   const { bundle, contractText, precedents } = params;
-  const factsJson = JSON.stringify({
-    meta: bundle.extractedMeta,
-    enterpriseRisk: bundle.enterpriseRisk
-      ? {
-          companyName: bundle.enterpriseRisk.companyName,
-          riskLevel: bundle.enterpriseRisk.riskLevel,
-          registrationStatus: bundle.enterpriseRisk.registrationStatus,
-          paymentTrapWarning: bundle.enterpriseRisk.paymentTrapWarning,
-        }
-      : null,
-    utilityTariff: bundle.utilityTariff
-      ? {
-          city: bundle.utilityTariff.city,
-          reportedElectricityRate: bundle.utilityTariff.reportedElectricityRate,
-          reportedWaterRate: bundle.utilityTariff.reportedWaterRate,
-          officialRangeLabel: bundle.utilityTariff.officialRangeLabel,
-          estimatedYearlyOvercharge: bundle.utilityTariff.estimatedYearlyOvercharge,
-        }
-      : null,
-    redFlags: bundle.annotations.map((a) => `${a.clauseTitle}（${a.originalSnippet}）`),
-    missingClauses: bundle.missingClauses.map((m) => m.title),
-  });
+  const factsText = [
+    `所在城市：${bundle.extractedMeta?.city || '未指定'}`,
+    bundle.enterpriseRisk
+      ? `出租方核查：${bundle.enterpriseRisk.companyName}（风险等级：${bundle.enterpriseRisk.riskLevel}，状态：${bundle.enterpriseRisk.registrationStatus}）${
+          bundle.enterpriseRisk.paymentTrapWarning ? `；资金风险：${bundle.enterpriseRisk.paymentTrapWarning}` : ''
+        }`
+      : '出租方核查：个人房东或未识别机构名',
+    bundle.utilityTariff
+      ? `水电加价核查：实收电 ${bundle.utilityTariff.reportedElectricityRate ?? '未填'} 元/度、水 ${
+          bundle.utilityTariff.reportedWaterRate ?? '未填'
+        } 元/吨；当地官方标准 ${bundle.utilityTariff.officialRangeLabel}，按年估算多花约 ${
+          bundle.utilityTariff.estimatedYearlyOvercharge
+        } 元`
+      : '水电加价核查：未提及具体加价单价',
+    `已检出风险条款：${bundle.annotations.map((a) => `${a.clauseTitle}（${a.originalSnippet}）`).join('；')}`,
+    `缺失保护条款：${bundle.missingClauses.map((m) => m.title).join('、')}`,
+  ].join('\n');
 
   const precedentsBlock = formatPrecedentsBlock(precedents);
 
@@ -532,16 +537,16 @@ export async function enhanceAuditWithQwen(params: {
     prompt: `【合同关键内容】
 ${contractText.slice(0, 1500)}
 
-【已核查风险清单】
-${factsJson}
+【已核对的风险清单】
+${factsText}
 
 【同类真实公开法院判例 / 政府处罚通报】
 ${precedentsBlock}
 
 请输出 JSON：
 {
-  "summary": "不超过170字的签约排雷结论：直接点出最致命的 1~3 个坑、签约前必改动作，并自然援引 1 个上方真实判例案号或处罚通报作警示",
-  "voiceSummary": "不超过115字的30秒口播大白话提醒，务必句子完整"
+  "summary": "不超过155字的签约排雷结论：直接点出最致命的 1~3 个坑、签约前必改动作，并自然融入上方同类真实判例或处罚通报作警示（句子完整无截断、不重复机构名）",
+  "voiceSummary": "不超过110字的30秒口播大白话提醒，务必句子完整"
 }`,
     schema: AuditEnhanceSchema,
     maxTokens: 460,
@@ -676,7 +681,7 @@ export async function generateLegalRagAnswerWithQwen(params: {
 所在城市：${params.city || '未指定（按全国现行法规）'}
 问题内容：${params.query.slice(0, 800)}
 
-【BM25 检索命中的官方条文原文】
+【已核对的现行法规原文】
 ${statutesBlock}
 
 【同类真实公开法院判例 / 人民法院案例库】
@@ -760,7 +765,7 @@ ${params.query.slice(0, 400)}
 当地居民官方标准：${params.tariff.officialRangeLabel}
 是否违规加价：${params.tariff.isOvercharged ? `是，按年估算多收约 ${params.tariff.estimatedYearlyOvercharge} 元` : '未超标'}
 
-【BM25 召回水电法规原文】
+【已核对的水电法规原文】
 ${statutesBlock}
 
 【真实政府水电加价执法罚单通报】
@@ -768,7 +773,7 @@ ${precedentsBlock}
 
 请输出 JSON：
 {
-  "policyNote": "90~220字大白话定性与举报攻略：明确点出违反哪部法规哪一条、具体处罚幅度，援引上方真实执法罚单作底气，并说明如何用支付宝生活缴费账单向街道办/12315举报",
+  "policyNote": "90~165字的大白话定性与举报攻略：明确点出违反哪部法规哪一条、处罚幅度，自然融入上方 2 起真实执法罚单通报作底气，并说明如何凭支付宝生活缴费原单向街道办/12315举报（务必控制在170字内且完整收句）",
   "voiceSummary": "不超过105字的30秒口播大白话结论，务必完整成句"
 }`,
     schema: TariffReasonSchema,
@@ -781,12 +786,22 @@ ${precedentsBlock}
   });
 
   if (!res) return null;
-  let policyNote = res.data.policyNote;
+  let policyNote = res.data.policyNote.trim();
   const precList = (params.precedents || []).slice(0, 2);
   const missingPrecs = precList.filter((p) => !hasPrecedentMention(policyNote, [p]));
   if (missingPrecs.length > 0) {
     const clauses = missingPrecs.map((p) => buildSubstantivePrecedentClause(p)).join('；');
-    policyNote = `${policyNote.replace(/[。！!]+$/, '')}；执法实务中，${clauses}。`;
+    const candidate = `${policyNote.replace(/[。！!]+$/, '')}；${clauses}。`;
+    if (candidate.length <= 215) {
+      policyNote = candidate;
+    } else {
+      const compactRefs = missingPrecs.map((p) => p.caseNumber.trim()).join('、');
+      const budget = Math.max(60, 200 - compactRefs.length);
+      let head = policyNote.slice(0, budget);
+      const cutPos = Math.max(head.lastIndexOf('。'), head.lastIndexOf('；'), head.lastIndexOf('，'));
+      if (cutPos >= 45) head = head.slice(0, cutPos);
+      policyNote = `${head.replace(/[，；、。！!]+$/, '')}。实罚见${compactRefs}。`;
+    }
   }
   return {
     policyNote,

@@ -90,19 +90,39 @@ export function RiskAuditCard({
     <article aria-label="租房合同排雷单" className="ds-enter border border-line-strong bg-card">
       {/* 顶栏核查结论（Persimmon Edition 档案批注头，移动端紧凑保首屏直达红框合同） */}
       <div className="px-3.5 py-3 sm:px-5 sm:py-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <span className="font-mono text-[11px] tracking-wider text-ink-soft">
             {bundle.extractedMeta?.city || '租房'} · 签约前合同排雷单
           </span>
-          <span
-            className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-semibold ${
-              isHighAlert
-                ? 'border-seal bg-persimmon-wash text-seal'
-                : 'border-line-strong bg-paper text-ink'
-            }`}
-          >
-            {isHighAlert ? '高风险 · 建议改条款后再签' : '建议补签补充协议'}
-          </span>
+          <div className="flex items-center gap-1.5">
+            {voiceSummary30s && onToggleVoice && (
+              <button
+                type="button"
+                onClick={onToggleVoice}
+                aria-label={isSpeaking ? '停止语音播报' : '播报 30 秒语音结论'}
+                className="ds-btn-paper inline-flex min-h-[26px] items-center gap-1 px-2 py-0.5 text-[11px] font-medium sm:hidden"
+              >
+                {isSpeaking ? (
+                  <>
+                    <VolumeX className="h-3 w-3 text-seal" aria-hidden="true" /> 停止
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="h-3 w-3 text-persimmon" aria-hidden="true" /> 30秒语音
+                  </>
+                )}
+              </button>
+            )}
+            <span
+              className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                isHighAlert
+                  ? 'border-seal bg-persimmon-wash text-seal'
+                  : 'border-line-strong bg-paper text-ink'
+              }`}
+            >
+              {isHighAlert ? '高风险 · 建议改条款后再签' : '建议补签补充协议'}
+            </span>
+          </div>
         </div>
 
         <h2 className="mt-1.5 font-serif text-[17px] font-bold leading-snug text-ink tabular-nums sm:mt-2 sm:text-[21px]">
@@ -131,7 +151,7 @@ export function RiskAuditCard({
               <strong className="font-bold text-seal">资金风险提示：</strong>
               {bundle.enterpriseRisk.paymentTrapWarning}
             </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5 sm:mt-2 sm:gap-2">
+            <div className="mt-1.5 flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:mt-2 sm:flex-wrap sm:gap-2">
               {bundle.enterpriseRisk.recommendZhimaDepositFree && (
                 <button
                   type="button"
@@ -142,10 +162,11 @@ export function RiskAuditCard({
                       '打开支付宝首页顶部粘贴直达「芝麻信用免押租房」，优先看支持免押和资金监管的房源。'
                     )
                   }
-                  className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-3 py-1 text-xs font-semibold text-persimmon-deep"
+                  className="ds-btn-paper inline-flex min-h-[30px] shrink-0 items-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold text-persimmon-deep sm:min-h-[32px] sm:px-3 sm:text-xs"
                 >
                   <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  直达支付宝芝麻免押房源
+                  <span className="sm:hidden">芝麻免押</span>
+                  <span className="hidden sm:inline">直达支付宝芝麻免押房源</span>
                 </button>
               )}
               {bundle.utilityTariff?.isOvercharged && (
@@ -158,20 +179,22 @@ export function RiskAuditCard({
                       '打开支付宝「生活缴费」核对当地供电局/水务原始单价。'
                     )
                   }
-                  className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-3 py-1 text-xs font-semibold text-forest"
+                  className="ds-btn-paper inline-flex min-h-[30px] shrink-0 items-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold text-forest sm:min-h-[32px] sm:px-3 sm:text-xs"
                 >
                   <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  直达支付宝生活缴费核价
+                  <span className="sm:hidden">生活缴费核价</span>
+                  <span className="hidden sm:inline">直达支付宝生活缴费核价</span>
                 </button>
               )}
               {onOpenShareCard && (
                 <button
                   type="button"
                   onClick={onOpenShareCard}
-                  className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-3 py-1 text-xs font-semibold text-ink"
+                  className="ds-btn-paper inline-flex min-h-[30px] shrink-0 items-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold text-ink sm:min-h-[32px] sm:px-3 sm:text-xs"
                 >
                   <Share2 className="h-3 w-3 text-persimmon" aria-hidden="true" />
-                  生成排雷战报图
+                  <span className="sm:hidden">排雷战报</span>
+                  <span className="hidden sm:inline">生成排雷战报图</span>
                 </button>
               )}
             </div>
@@ -185,7 +208,7 @@ export function RiskAuditCard({
         )}
 
         {voiceSummary30s && onToggleVoice && (
-          <div className="mt-2 flex items-center justify-between gap-2.5 border-t border-dashed border-line-strong pt-2 sm:mt-3 sm:gap-3 sm:pt-3">
+          <div className="mt-3 hidden items-center justify-between gap-3 border-t border-dashed border-line-strong pt-3 sm:flex">
             <p className="line-clamp-1 text-xs leading-relaxed text-ink-soft sm:line-clamp-2">
               <strong className="font-semibold text-ink">30 秒语音版：</strong>
               {voiceSummary30s}

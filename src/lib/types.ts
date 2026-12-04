@@ -307,6 +307,7 @@ export interface RealPrecedentCase {
   factsSummary: string;
   rulingSummary: string;
   keyTakeaway: string;
+  shortRule?: string;
   relatedStatutes: string[];
   keywords: string[];
   sourceLabel: string;
