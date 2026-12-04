@@ -46,9 +46,10 @@ export function getContractAuditCardHtml(): string {
     </div>
     <div class="actions">
       <button type="button" class="primary" id="copyBtn">复制补充协议</button>
+      <button type="button" id="zhimaBtn">直达支付宝芝麻免押</button>
       <button type="button" id="voiceBtn">播报 30 秒语音</button>
     </div>
-    <div id="status" class="foot">依据 2025《住房租赁条例》与住建部示范合同，免费参考。</div>
+    <div id="status" class="foot">人工确认后方可外跳 · 依据 2025《住房租赁条例》与住建部示范合同，免费零扣费。</div>
   </div>
   <script>
     let bundle = null;
@@ -68,6 +69,10 @@ export function getContractAuditCardHtml(): string {
       navigator.clipboard?.writeText(bundle.supplementAgreement).then(() => {
         document.getElementById('status').textContent = '已复制补充协议，签约前可手写附在合同末页。';
       }).catch(() => {});
+    });
+    document.getElementById('zhimaBtn').addEventListener('click', () => {
+      document.getElementById('status').textContent = '人工确认：正在唤起支付宝「芝麻信用免押租房」（零扣费）。';
+      try { window.location.href = 'alipays://platformapi/startapp?appId=20000067'; } catch {}
     });
     document.getElementById('voiceBtn').addEventListener('click', () => {
       const text = (bundle && (bundle.voice_summary_30s || bundle.voiceSummary)) || '';
@@ -187,6 +192,12 @@ export function getEvidenceChecklistCardHtml(): string {
       <label class="item"><input type="checkbox" /> <span>入住 / 退房交房视频与水电表读数照</span></label>
       <label class="item"><input type="checkbox" /> <span>房东扣款理由与拒绝出具发票的聊天截图</span></label>
     </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px;border-top:1px dashed var(--line-strong);">
+      <button type="button" id="receiptBtn" style="min-height:36px;padding:6px 12px;border:1px solid var(--ink);background:var(--persimmon);color:#fff;font-size:12px;font-weight:700;cursor:pointer;">支付宝导电子回单</button>
+      <button type="button" id="billBtn" style="min-height:36px;padding:6px 12px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;">生活缴费对原单</button>
+      <button type="button" id="citizenBtn" style="min-height:36px;padding:6px 12px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;">市民中心提 12345</button>
+    </div>
+    <div id="tip" style="padding:0 16px 12px;font-size:11px;color:var(--soft);">点击按钮需经本人确认，全程免费不扣费。</div>
   </div>
   <script>
     function render(data){
@@ -194,6 +205,18 @@ export function getEvidenceChecklistCardHtml(): string {
       const v = data.voice_summary_30s || data.voiceSummary || data.voice_summary || '';
       if (v) document.getElementById('voice').textContent = '30 秒语音结论：' + v;
     }
+    document.getElementById('receiptBtn').addEventListener('click', () => {
+      document.getElementById('tip').textContent = '已确认：正在打开支付宝账单导出《转账电子回单》PDF。';
+      try { window.location.href = 'alipays://platformapi/startapp?appId=20000003'; } catch {}
+    });
+    document.getElementById('billBtn').addEventListener('click', () => {
+      document.getElementById('tip').textContent = '已确认：正在打开支付宝「生活缴费」核对官方水电账单。';
+      try { window.location.href = 'alipays://platformapi/startapp?appId=20000193'; } catch {}
+    });
+    document.getElementById('citizenBtn').addEventListener('click', () => {
+      document.getElementById('tip').textContent = '已确认：正在打开支付宝「市民中心」12345 通道。';
+      try { window.location.href = 'alipays://platformapi/startapp?appId=2018052360198061'; } catch {}
+    });
     window.addEventListener('message', (e) => { if (e.data && e.data.method === 'ui/notifications/tool-result') render(e.data.params && (e.data.params.structuredContent || e.data.params)); });
     try { window.parent.postMessage({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: { appInfo: { name: 'deposit-evidence-card', version: '6.0.0' }, appCapabilities: {}, protocolVersion: '2026-01-26' } }, '*'); window.parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} }, '*'); } catch {}
   </script>

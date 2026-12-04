@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { BookOpen, ChevronDown, ChevronUp, ExternalLink, Volume2, VolumeX } from 'lucide-react';
-import { LegalRagResult } from '@/lib/types';
+import { BookOpen, ChevronDown, ChevronUp, ExternalLink, Share2, Volume2, VolumeX } from 'lucide-react';
+import { AlipayTrustCardData, LegalRagResult } from '@/lib/types';
+import { AlipayTrustCard } from './AlipayTrustCard';
 
 interface LegalRagCardProps {
   rag: LegalRagResult;
@@ -10,6 +11,9 @@ interface LegalRagCardProps {
   isSpeaking?: boolean;
   onToggleVoice?: () => void;
   onDraftMessage?: (prompt: string) => void;
+  onOpenShareCard?: () => void;
+  alipayTrustCards?: AlipayTrustCardData[];
+  onConfirmTrustCard?: (kind: AlipayTrustCardData['kind']) => void;
 }
 
 /**
@@ -22,6 +26,9 @@ export function LegalRagCard({
   isSpeaking,
   onToggleVoice,
   onDraftMessage,
+  onOpenShareCard,
+  alipayTrustCards = [],
+  onConfirmTrustCard,
 }: LegalRagCardProps) {
   const [expandedId, setExpandedId] = useState<string | null>(rag.statutes[0]?.id ?? null);
 
@@ -174,19 +181,43 @@ export function LegalRagCard({
           })}
         </div>
 
-        {onDraftMessage && (
+        {(onDraftMessage || onOpenShareCard) && (
           <div className="mt-3.5 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                onDraftMessage(
-                  `结合刚才查到的${rag.statutes[0]?.lawName || '法规'}${rag.statutes[0]?.article || ''}，房东现在要扣我押金或逼我搬走，帮我生成三档沟通话术和 12345 投诉正文。`
-                )
-              }
-              className="ds-btn-primary min-h-[38px] px-4 py-2 text-xs font-bold"
-            >
-              按这些法条生成发给房东的三档话术与 12345 工单
-            </button>
+            {onDraftMessage && (
+              <button
+                type="button"
+                onClick={() =>
+                  onDraftMessage(
+                    `结合刚才查到的${rag.statutes[0]?.lawName || '法规'}${rag.statutes[0]?.article || ''}，房东现在要扣我押金或逼我搬走，帮我生成三档沟通话术和 12345 投诉正文。`
+                  )
+                }
+                className="ds-btn-primary min-h-[38px] px-4 py-2 text-xs font-bold"
+              >
+                按这些法条生成发给房东的三档话术与 12345 工单
+              </button>
+            )}
+            {onOpenShareCard && (
+              <button
+                type="button"
+                onClick={onOpenShareCard}
+                className="ds-btn-paper inline-flex min-h-[38px] items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-persimmon-deep"
+              >
+                <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                生成分享战报图
+              </button>
+            )}
+          </div>
+        )}
+
+        {alipayTrustCards.length > 0 && (
+          <div className="mt-4">
+            {alipayTrustCards.map((card, i) => (
+              <AlipayTrustCard
+                key={`${card.kind}-${i}`}
+                card={card}
+                onConfirmed={onConfirmTrustCard}
+              />
+            ))}
           </div>
         )}
       </div>

@@ -65,22 +65,50 @@ export function buildAlipayTrustCard(params: {
   supplementAgreement?: string;
   litigationTableText?: string;
 }): AlipayTrustCardData {
+  const cityLabel = params.city || '当地';
+  const amountHint = params.claimedDeduction
+    ? `主张追回 ¥${params.claimedDeduction}${params.depositAmount ? ` / 押金 ¥${params.depositAmount}` : ''}`
+    : params.depositAmount
+    ? `合同押金 ¥${params.depositAmount}`
+    : `${cityLabel}维权取证`;
+
   if (params.kind === 'alipay_receipt_guide') {
     return {
       kind: 'alipay_receipt_guide',
-      title: '支付宝《转账电子回单》取证指引',
-      badge: '支付宝官方免费取证',
+      title: '支付宝《转账电子回单》与生活服务直通卡',
+      badge: '支付宝官方免费取证 · HITL',
       summary:
-        '在支付宝免费导出带电子签章的转账回单 PDF，是 12345 核查和 50 元小额诉讼最硬的付款凭据（全程不涉及任何扣费或授权）。',
+        '经你本人核对金额与对象后，可直接唤起支付宝账单导出带官方电子签章的《转账电子回单》PDF，并直达「生活缴费」核对供电局原单与「市民中心」提交 12345 工单（全程零扣费、零授权）。',
       requiresUserConfirmation: true,
       freeService: true,
-      city: params.city || '当地',
+      city: cityLabel,
+      targetAmountHint: amountHint,
       steps: [
         '1. 打开支付宝 → 我的 → 账单，搜房东或托管公司名字。',
         '2. 点开当笔“押金/房租”转账详情 → 点「申请电子回单」。',
         '3. 勾选“展示收款方实名信息”，下载带电子签章的 PDF 原件留好。',
       ],
-      confirmLabel: '加入本案取证清单',
+      alipayActions: [
+        {
+          label: '直达支付宝「账单」导电子回单',
+          scheme: 'alipays://platformapi/startapp?appId=20000003',
+          searchKeyword: '账单 申请电子回单',
+          note: '直达账单列表，导出带官方电子签章 PDF',
+        },
+        {
+          label: '直达支付宝「生活缴费」对官方电费',
+          scheme: 'alipays://platformapi/startapp?appId=20000193',
+          searchKeyword: '生活缴费',
+          note: '核对供电局/水务原始单价，固定加价差额证据',
+        },
+        {
+          label: '直达支付宝「市民中心」提 12345',
+          scheme: 'alipays://platformapi/startapp?appId=2018052360198061',
+          searchKeyword: `${cityLabel} 市民中心 12345`,
+          note: '粘贴工单正文与回单 PDF 发起实名维权',
+        },
+      ],
+      confirmLabel: '确认核对无误，解锁支付宝直达入口',
       cancelLabel: '先不用',
     };
   }
@@ -92,18 +120,33 @@ export function buildAlipayTrustCard(params: {
 
   return {
     kind: 'legal_template_confirm',
-    title: '核对并复制《维权文书模板》',
-    badge: '免费公益模板 · 仅供参考',
+    title: '核对并解锁《维权文书模板》与芝麻免押',
+    badge: '免费公益模板 · HITL',
     summary:
-      '已按你这套房的具体情况套好免费版《补充协议 / 起诉要素表》，你核对一下金额和条款后就能一键复制留底。',
+      '已按你这套房的具体情况套好免费版《补充协议 / 起诉要素表》，经你本人核对金额与条款后即可一键复制留底，或直达支付宝查看芝麻信用免押房源。',
     requiresUserConfirmation: true,
     freeService: true,
-    city: params.city || '当地',
+    city: cityLabel,
+    targetAmountHint: amountHint,
+    alipayActions: [
+      {
+        label: '直达支付宝「芝麻信用免押租房」',
+        scheme: 'alipays://platformapi/startapp?appId=20000067',
+        searchKeyword: '芝麻信用免押租房',
+        note: '优先查看支持免押与资金监管的合规房源',
+      },
+      {
+        label: '直达支付宝「市民中心」查租赁备案',
+        scheme: 'alipays://platformapi/startapp?appId=2018052360198061',
+        searchKeyword: `${cityLabel} 住房租赁备案`,
+        note: '核验出租方备案与资金监管信息，免费办理居住备案',
+      },
+    ],
     templateTitle: params.supplementAgreement
       ? '签约前《缺失条款补充协议》'
       : '人民法院在线服务《小额诉讼起诉要素表》',
     templateContent: fallbackTemplate,
-    confirmLabel: '核对无误，解锁复制',
+    confirmLabel: '核对无误，解锁复制与直达',
     cancelLabel: '暂不需要',
   };
 }
@@ -853,7 +896,7 @@ export async function runAutonomousDepositAgent(
     if (hasLegalRagSignal && !auditBundle && !counterBundle && !utilityTariff) {
       await execLegalRag({ query: q, city: inferredCity || undefined, topK: 5 });
     }
-    if (hasEvidenceSignal || hasCounterSignal) {
+    if (hasEvidenceSignal || hasCounterSignal || hasQuickTariffSignal || hasLegalRagSignal) {
       await execAlipayCard({ kind: 'alipay_receipt_guide' });
     }
     if (hasEvidenceSignal || hasAuditSignal) {

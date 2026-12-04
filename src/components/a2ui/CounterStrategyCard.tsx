@@ -3,9 +3,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   BookmarkCheck,
+  CalendarPlus,
   Check,
   Copy,
   ExternalLink,
+  Share2,
   SlidersHorizontal,
   Volume2,
   VolumeX,
@@ -13,6 +15,7 @@ import {
 import { AlipayTrustCardData, CounterBundle, RoleplayResult } from '@/lib/types';
 import { copyToClipboard } from '@/lib/clipboard';
 import { getClientFingerprint } from '@/lib/clientIdentity';
+import { downloadFollowupIcs } from '@/lib/session/followupCalendar';
 import { AlipayTrustCard } from './AlipayTrustCard';
 
 type CounterTabKey = 'scripts' | 'breakdown' | 'ticket' | 'roleplay';
@@ -28,6 +31,7 @@ interface CounterStrategyCardProps {
   onConfirmTrustCard?: (kind: AlipayTrustCardData['kind']) => void;
   onScriptCopied?: () => void;
   onAmountsChange?: (deposit: number, claimed: number) => void;
+  onOpenShareCard?: (deposit: number, claimed: number) => void;
 }
 
 const DEADLINE_OPTIONS = ['今天 18:00', '今晚 20:00', '明天 12:00'] as const;
@@ -55,6 +59,7 @@ export function CounterStrategyCard({
   onConfirmTrustCard,
   onScriptCopied,
   onAmountsChange,
+  onOpenShareCard,
 }: CounterStrategyCardProps) {
   const baseDeposit = bundle.extractedMeta?.depositAmount || bundle.suggestedSnapshot.deposit || 3000;
   const baseClaimed =
@@ -274,6 +279,43 @@ export function CounterStrategyCard({
             <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
             存入案件夹
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              downloadFollowupIcs({
+                caseId: bundle.suggestedSnapshot.case_id,
+                city: bundle.extractedMeta?.city || bundle.suggestedSnapshot.city,
+                deposit: safeDeposit,
+                claimed: safeClaimed,
+                hasUtilityOvercharge: Boolean(bundle.utilityTariff?.isOvercharged),
+              });
+              setCopiedKey('ics');
+              setTimeout(() => setCopiedKey(null), 2000);
+            }}
+            className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1 px-2.5 py-1 font-medium text-ink"
+          >
+            {copiedKey === 'ics' ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-forest" aria-hidden="true" /> 已导出 .ics 日历
+              </>
+            ) : (
+              <>
+                <CalendarPlus className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" /> 24h 日历提醒
+              </>
+            )}
+          </button>
+
+          {onOpenShareCard && (
+            <button
+              type="button"
+              onClick={() => onOpenShareCard(safeDeposit, safeClaimed)}
+              className="ds-btn-paper inline-flex min-h-[34px] items-center gap-1 px-2.5 py-1 font-semibold text-persimmon-deep"
+            >
+              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+              分享战报图
+            </button>
+          )}
         </div>
 
         {/* 实时金额与截止时间微调区（0ms 同步三档话术与顶栏统计） */}

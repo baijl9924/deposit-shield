@@ -263,6 +263,13 @@ export interface ClarificationPrompt {
   quickOptions: ClarificationOption[];
 }
 
+export interface AlipayActionLink {
+  label: string;
+  scheme: string;
+  searchKeyword: string;
+  note: string;
+}
+
 export interface AlipayTrustCardData {
   kind: 'alipay_receipt_guide' | 'legal_template_confirm';
   title: string;
@@ -271,7 +278,9 @@ export interface AlipayTrustCardData {
   requiresUserConfirmation: true;
   freeService: true;
   city?: string;
+  targetAmountHint?: string;
   steps?: string[];
+  alipayActions?: AlipayActionLink[];
   templateTitle?: string;
   templateContent?: string;
   confirmLabel: string;

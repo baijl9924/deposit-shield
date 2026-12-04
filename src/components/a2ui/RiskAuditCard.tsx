@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Download, ExternalLink, Volume2, VolumeX } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Share2, Volume2, VolumeX } from 'lucide-react';
 import { AlipayTrustCardData, AuditBundle, RoleplayResult } from '@/lib/types';
 import { copyToClipboard } from '@/lib/clipboard';
 import { RiskHighlighter } from '../vision/RiskHighlighter';
@@ -18,6 +18,7 @@ interface RiskAuditCardProps {
   roleplayResult?: RoleplayResult;
   onContinueRoleplay?: (replyText: string) => void;
   onConfirmTrustCard?: (kind: AlipayTrustCardData['kind']) => void;
+  onOpenShareCard?: () => void;
 }
 
 export function RiskAuditCard({
@@ -29,6 +30,7 @@ export function RiskAuditCard({
   roleplayResult,
   onContinueRoleplay,
   onConfirmTrustCard,
+  onOpenShareCard,
 }: RiskAuditCardProps) {
   const hasEvidenceOrRoleplay = alipayTrustCards.length > 0 || Boolean(roleplayResult);
   const tabs = useMemo<Array<{ key: AuditTabKey; label: string }>>(() => {
@@ -73,14 +75,15 @@ export function RiskAuditCard({
     URL.revokeObjectURL(url);
   };
 
-  const handleAlipayAction = (scheme: string, fallbackHint: string) => {
+  const handleAlipayAction = async (scheme: string, searchKeyword: string, fallbackHint: string) => {
     const isAlipayUA = typeof navigator !== 'undefined' && /AlipayClient/i.test(navigator.userAgent);
-    if (isAlipayUA) {
+    const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
+    await copyToClipboard(searchKeyword);
+    if (isAlipayUA || isMobile) {
       window.location.href = scheme;
-    } else {
-      setAlipayTip(fallbackHint);
-      setTimeout(() => setAlipayTip(null), 5500);
     }
+    setAlipayTip(`已复制支付宝关键词「${searchKeyword}」：${fallbackHint}`);
+    setTimeout(() => setAlipayTip(null), 5500);
   };
 
   return (
@@ -128,20 +131,50 @@ export function RiskAuditCard({
               <strong className="font-bold text-seal">资金风险提示：</strong>
               {bundle.enterpriseRisk.paymentTrapWarning}
             </p>
-            {bundle.enterpriseRisk.recommendZhimaDepositFree && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleAlipayAction(
-                    'alipays://platformapi/startapp?appId=20000067',
-                    '打开支付宝首页搜「芝麻信用免押租房」，优先看支持免押和资金监管的房源。'
-                  )
-                }
-                className="ds-btn-paper mt-2 inline-flex min-h-[32px] items-center px-3 py-1 text-xs font-semibold text-persimmon-deep"
-              >
-                去支付宝看芝麻免押房源
-              </button>
-            )}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {bundle.enterpriseRisk.recommendZhimaDepositFree && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleAlipayAction(
+                      'alipays://platformapi/startapp?appId=20000067',
+                      '芝麻信用免押租房',
+                      '打开支付宝首页顶部粘贴直达「芝麻信用免押租房」，优先看支持免押和资金监管的房源。'
+                    )
+                  }
+                  className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-3 py-1 text-xs font-semibold text-persimmon-deep"
+                >
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  直达支付宝芝麻免押房源
+                </button>
+              )}
+              {bundle.utilityTariff?.isOvercharged && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleAlipayAction(
+                      'alipays://platformapi/startapp?appId=20000193',
+                      '生活缴费',
+                      '打开支付宝「生活缴费」核对当地供电局/水务原始单价。'
+                    )
+                  }
+                  className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-3 py-1 text-xs font-semibold text-forest"
+                >
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  直达支付宝生活缴费核价
+                </button>
+              )}
+              {onOpenShareCard && (
+                <button
+                  type="button"
+                  onClick={onOpenShareCard}
+                  className="ds-btn-paper inline-flex min-h-[32px] items-center gap-1 px-3 py-1 text-xs font-semibold text-ink"
+                >
+                  <Share2 className="h-3 w-3 text-persimmon" aria-hidden="true" />
+                  生成排雷战报图
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -310,6 +343,7 @@ export function RiskAuditCard({
                       onClick={() =>
                         handleAlipayAction(
                           'alipays://platformapi/startapp?appId=20000193',
+                          '生活缴费',
                           '打开支付宝 →「生活缴费」→ 绑定户号即可核对供电局原始账单，留好差价截图。'
                         )
                       }

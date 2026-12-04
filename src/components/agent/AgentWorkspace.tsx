@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import {
   ArrowLeft,
   BookOpen,
+  CalendarPlus,
   Check,
   ChevronDown,
   ChevronRight,
@@ -13,6 +14,7 @@ import {
   FolderOpen,
   ImagePlus,
   RotateCcw,
+  Share2,
   ShieldCheck,
   Volume2,
   VolumeX,
@@ -53,6 +55,9 @@ import { LegalRagCard } from '@/components/a2ui/LegalRagCard';
 import { RealPrecedentList } from '@/components/a2ui/RealPrecedentList';
 import { StatuteRegistryPanel } from '@/components/a2ui/StatuteRegistryPanel';
 import { CaseArchivePanel } from '@/components/a2ui/CaseArchivePanel';
+import type { ShareWarCardPayload } from '@/components/a2ui/ShareWarCardModal';
+import { downloadFollowupIcs } from '@/lib/session/followupCalendar';
+import { copyToClipboard } from '@/lib/clipboard';
 
 const AutoRedactor = dynamic(
   () => import('@/components/vision/AutoRedactor').then((m) => m.AutoRedactor),
@@ -61,6 +66,11 @@ const AutoRedactor = dynamic(
 
 const ResumeModal = dynamic(
   () => import('@/components/a2ui/ResumeModal').then((m) => m.ResumeModal),
+  { ssr: false }
+);
+
+const ShareWarCardModal = dynamic(
+  () => import('@/components/a2ui/ShareWarCardModal').then((m) => m.ShareWarCardModal),
   { ssr: false }
 );
 
@@ -416,6 +426,8 @@ export function AgentWorkspace() {
   const [pendingSampleOcr, setPendingSampleOcr] = useState<OcrLineBox[] | undefined>(undefined);
   const [pendingContractText, setPendingContractText] = useState<string | undefined>(undefined);
   const [lightboxImage, setLightboxImage] = useState<{ url: string; caption: string } | null>(null);
+  const [shareCardPayload, setShareCardPayload] = useState<ShareWarCardPayload | null>(null);
+  const [icsTip, setIcsTip] = useState(false);
 
   // 案件夹与取证清单
   const [snapshotOpen, setSnapshotOpen] = useState(false);
@@ -796,14 +808,17 @@ export function AgentWorkspace() {
     setPromptInput('');
   };
 
-  const openAlipayUtilityCheck = () => {
+  const openAlipayUtilityCheck = async () => {
     const isAlipayUA = typeof navigator !== 'undefined' && /AlipayClient/i.test(navigator.userAgent);
-    if (isAlipayUA) {
+    const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
+    await copyToClipboard('生活缴费');
+    if (isAlipayUA || isMobile) {
       window.location.href = 'alipays://platformapi/startapp?appId=20000193';
-    } else {
-      setAlipayBanner('打开支付宝 →「生活缴费」→ 绑定户号即可核对供电局原始账单，留存差价截图。');
-      setTimeout(() => setAlipayBanner(null), 5000);
     }
+    setAlipayBanner(
+      '已复制关键词「生活缴费」：打开支付宝 →「生活缴费」→ 绑定户号即可核对供电局原始账单，留存差价截图。'
+    );
+    setTimeout(() => setAlipayBanner(null), 5500);
   };
 
   const handleRestoreSnapshot = (snap: ResumeSnapshot) => {
@@ -1728,6 +1743,40 @@ export function AgentWorkspace() {
                             >
                               生成 12315 举报工单
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const ut = res.utilityTariff;
+                                if (!ut) return;
+                                const topSt = res.statutes?.[0];
+                                const topPr = res.precedents?.[0];
+                                setShareCardPayload({
+                                  kind: 'tariff',
+                                  city: ut.city,
+                                  badgeText: ut.isOvercharged ? '水电违规加价' : '水电合规',
+                                  headlineLabel: '按年估算多交水电费',
+                                  headlineValue: ut.isOvercharged
+                                    ? `¥${ut.estimatedYearlyOvercharge.toLocaleString()}`
+                                    : '¥0',
+                                  subline: `当地官方标准 ${ut.officialRangeLabel}；${ut.policyNote.slice(0, 70)}`,
+                                  statuteHighlight: topSt
+                                    ? `${topSt.lawName}${topSt.article}：${topSt.summary}`
+                                    : '《中华人民共和国电力法》第四十四条：禁止任何单位和个人在电费中加收其他费用。',
+                                  precedentHighlight: topPr
+                                    ? `${topPr.caseNumber} · ${topPr.rulingSummary}`
+                                    : undefined,
+                                  bullets: [
+                                    '打开支付宝「生活缴费」截图官方居民电价/水价作为对照基准',
+                                    '保留房东手写水电收据或微信催收转账记录',
+                                    '通过支付宝市民中心 12315 / 街道办实名举报要求退还差价',
+                                  ],
+                                });
+                              }}
+                              className="ds-btn-paper inline-flex min-h-[40px] items-center justify-center gap-1 px-3 py-2 text-xs font-semibold text-persimmon-deep"
+                            >
+                              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              战报图
+                            </button>
                           </div>
                         </div>
                       </article>
@@ -1740,6 +1789,32 @@ export function AgentWorkspace() {
                         isSpeaking={speakingId === msg.id}
                         onToggleVoice={() => toggleVoice(msg.id, res.voiceSummary30s)}
                         onDraftMessage={(prompt) => sendMessage(prompt)}
+                        alipayTrustCards={!res.auditBundle && !res.counterBundle ? res.alipayTrustCards : []}
+                        onConfirmTrustCard={handleConfirmTrustCard}
+                        onOpenShareCard={() => {
+                          const rag = res.legalRag;
+                          if (!rag) return;
+                          const topSt = rag.statutes[0];
+                          const topPr = res.precedents?.[0];
+                          setShareCardPayload({
+                            kind: 'rag',
+                            city: rag.city || city || '全国',
+                            badgeText: '法典核验定论',
+                            headlineLabel: '现行法规直查结论',
+                            headlineValue: rag.answer.startsWith('不合法') ? '明确违法' : '依法维权',
+                            subline: rag.answer.slice(0, 86),
+                            statuteHighlight: topSt
+                              ? `${topSt.lawName}${topSt.article}：${topSt.summary}`
+                              : '依据 18 部中国住房租赁现行法典 511 条原文核验。',
+                            precedentHighlight: topPr
+                              ? `${topPr.caseNumber} · ${topPr.rulingSummary}`
+                              : undefined,
+                            bullets:
+                              rag.actionChecklist.length > 0
+                                ? rag.actionChecklist
+                                : ['录像固定现场证据', '导出支付宝转账电子回单', '通过 110 / 12345 维权'],
+                          });
+                        }}
                       />
                     )}
 
@@ -1753,6 +1828,35 @@ export function AgentWorkspace() {
                         roleplayResult={res.roleplayResult}
                         onContinueRoleplay={(txt) => sendMessage(txt)}
                         onConfirmTrustCard={handleConfirmTrustCard}
+                        onOpenShareCard={() => {
+                          const ab = res.auditBundle;
+                          if (!ab) return;
+                          const topPr = res.precedents?.[0];
+                          setShareCardPayload({
+                            kind: 'audit',
+                            city: ab.extractedMeta?.city || city || '当地',
+                            badgeText: '签前排雷单',
+                            headlineLabel: '合同共检出风险与缺失保护',
+                            headlineValue: `${ab.annotations.length} 坑 / 缺 ${ab.missingClauses.length} 项`,
+                            subline: ab.utilityTariff?.isOvercharged
+                              ? `水电加价年约多花 ¥${ab.utilityTariff.estimatedYearlyOvercharge.toLocaleString()}；${ab.summary.slice(0, 62)}`
+                              : ab.summary.slice(0, 86),
+                            statuteHighlight:
+                              ab.annotations
+                                .slice(0, 2)
+                                .map((a) => `${a.statuteRef.title}${a.statuteRef.article}（${a.clauseTitle}）`)
+                                .join('；') || '依据 2025《住房租赁条例》及《民法典》租赁合同章核验。',
+                            precedentHighlight: topPr
+                              ? `${topPr.caseNumber} · ${topPr.rulingSummary}`
+                              : undefined,
+                            bullets: [
+                              '签约前把《缺失条款补充协议》手写附在合同末页并双方签字',
+                              '拒绝向个人微信/支付宝预付押二付三，优先走资金监管或芝麻免押',
+                              '入住当天拍水电表读数与房屋现状发房东微信锁定时间戳',
+                            ],
+                            sensitiveEntity: ab.extractedMeta?.companyName,
+                          });
+                        }}
                       />
                     )}
 
@@ -1766,6 +1870,31 @@ export function AgentWorkspace() {
                         alipayTrustCards={!res.auditBundle ? res.alipayTrustCards : []}
                         onConfirmTrustCard={handleConfirmTrustCard}
                         onScriptCopied={() => markChecklistItemDone('send_script_or_addendum')}
+                        onOpenShareCard={(liveDeposit, liveClaimed) => {
+                          const cb = res.counterBundle;
+                          if (!cb) return;
+                          const topSt = cb.statutes[0];
+                          const topPr = res.precedents?.[0];
+                          setShareCardPayload({
+                            kind: 'counter',
+                            city: cb.extractedMeta?.city || city || '当地',
+                            badgeText: '自然损耗免赔',
+                            headlineLabel: `押金 ¥${liveDeposit.toLocaleString()} · 可主张追回`,
+                            headlineValue: `¥${liveClaimed.toLocaleString()}`,
+                            subline: `涉及争议：${cb.extractedItems.join(' / ')}；要求房东出示原始发票与第三方报价单。`,
+                            statuteHighlight: topSt
+                              ? `${topSt.lawName}${topSt.article}：${topSt.summary}`
+                              : '《住房租赁条例》第 10 条 + 《民法典》第 710 条：正常使用损耗免赔。',
+                            precedentHighlight: topPr
+                              ? `${topPr.caseNumber} · ${topPr.rulingSummary}`
+                              : undefined,
+                            bullets: [
+                              '发送第一/二档谈判话术，明确 24 小时退款期限并要求出示原始发票',
+                              '在支付宝账单免费导出带官方电子签章的《转账电子回单》PDF',
+                              '逾期未退直接提交 12345 / 12315 工单，必要时走 50 元小额诉讼',
+                            ],
+                          });
+                        }}
                       />
                     )}
 
@@ -1881,6 +2010,30 @@ export function AgentWorkspace() {
                 <div className="space-y-2 border-t border-dashed border-line-strong p-3">
                   <button
                     type="button"
+                    onClick={() => {
+                      downloadFollowupIcs({
+                        caseId: currentSnapshot?.case_id,
+                        city: currentSnapshot?.city || city || '杭州',
+                        deposit: currentSnapshot?.deposit || caseContext.depositAmount || 3000,
+                        claimed: currentSnapshot?.claimed_deduction || caseContext.claimedDeduction || 2200,
+                      });
+                      setIcsTip(true);
+                      setTimeout(() => setIcsTip(false), 2000);
+                    }}
+                    className="ds-btn-primary inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 text-xs font-bold"
+                  >
+                    {icsTip ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" /> 已导出 .ics 日历提醒
+                      </>
+                    ) : (
+                      <>
+                        <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" /> 导出 24h/48h/7天日历 (.ics)
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setSnapshotOpen(true)}
                     className="ds-btn-paper min-h-[34px] w-full text-xs font-semibold"
                   >
@@ -1970,6 +2123,12 @@ export function AgentWorkspace() {
         onToggleChecklist={toggleChecklistItem}
         onClose={() => setSnapshotOpen(false)}
         onRestore={handleRestoreSnapshot}
+      />
+
+      <ShareWarCardModal
+        open={Boolean(shareCardPayload)}
+        payload={shareCardPayload}
+        onClose={() => setShareCardPayload(null)}
       />
 
       {/* 凭证原图全屏预览框 */}
