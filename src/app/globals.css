@@ -102,12 +102,47 @@ body {
   }
 }
 
+@keyframes dsBubblePop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.9);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes dsPingRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  80%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
 .ds-enter {
   animation: dsFadeSlide 200ms var(--ease-out) both;
 }
 
 .ds-fade-in {
   animation: dsFadeIn 150ms var(--ease-out) both;
+}
+
+.ds-bubble-pop {
+  animation: dsBubblePop 340ms var(--ease-out) both;
+}
+
+.ds-ping-ring {
+  animation: dsPingRing 1.9s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
 .ds-pulse-dot {
@@ -303,6 +338,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .ds-enter,
   .ds-fade-in,
+  .ds-bubble-pop,
+  .ds-ping-ring,
   .ds-pulse-dot,
   .ds-skeleton-pulse {
     animation: none;

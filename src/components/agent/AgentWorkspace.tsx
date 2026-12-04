@@ -13,6 +13,7 @@ import {
   ExternalLink,
   FolderOpen,
   ImagePlus,
+  MessageCircle,
   Mic,
   MicOff,
   RotateCcw,
@@ -570,9 +571,13 @@ export function AgentWorkspace() {
   const [pageMode, setPageMode] = useState<PageMode>('home');
   const [city, setCity] = useState<string>('');
 
-  // 统一 AI 原生大白话求助框（首屏与追问共用）
+  // 统一 AI 原生大白话求助框（首屏与冒泡悬浮追问共用）
   const [promptInput, setPromptInput] = useState('');
   const [followUpInput, setFollowUpInput] = useState('');
+  const [followUpOpen, setFollowUpOpen] = useState(false);
+  const [bubblePrompt, setBubblePrompt] = useState<string | null>(null);
+  const [bubbleDismissedId, setBubbleDismissedId] = useState<string | null>(null);
+  const followUpInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -622,6 +627,36 @@ export function AgentWorkspace() {
   useEffect(() => {
     scrollContainerRef.current?.scrollTo({ top: 0 });
   }, [pageMode]);
+
+  // 结果刚生成后 650ms 在右下角轻轻「冒个泡」，让用户一眼发现随时可以贴房东新回复接着追问
+  const lastAssistantMsg = [...messages].reverse().find((m) => m.role === 'assistant');
+  useEffect(() => {
+    if (pageMode !== 'home' || messages.length === 0 || isStreaming) return;
+    if (!lastAssistantMsg || lastAssistantMsg.errorText) return;
+    if (bubbleDismissedId === lastAssistantMsg.id) return;
+    const isAuditOnly = Boolean(lastAssistantMsg.result?.auditBundle && !lastAssistantMsg.result?.counterBundle);
+    const nextCopy = isAuditOnly
+      ? '对某条合同还不放心？点我继续问，或贴中介新回复 →'
+      : '房东回消息了？点我贴原话或传截图，接着帮你拆招 →';
+    const timer = window.setTimeout(() => {
+      setBubblePrompt(nextCopy);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [pageMode, messages.length, isStreaming, lastAssistantMsg, bubbleDismissedId]);
+
+  // 办案态上传本地脱敏截图后，自动展开追问浮窗方便直接点发送
+  useEffect(() => {
+    if (pendingRedactedImg && messages.length > 0 && pageMode === 'home') {
+      setFollowUpOpen(true);
+    }
+  }, [pendingRedactedImg, messages.length, pageMode]);
+
+  useEffect(() => {
+    if (followUpOpen) {
+      const id = window.setTimeout(() => followUpInputRef.current?.focus(), 60);
+      return () => window.clearTimeout(id);
+    }
+  }, [followUpOpen]);
 
   useEffect(() => {
     const el = scrollContainerRef.current;
@@ -1734,9 +1769,9 @@ export function AgentWorkspace() {
           </div>
         )}
 
-        {/* 视图 5：专心办案结果流（居中清晰排版 + 桌面右侧粘性取证清单，移动单手首屏精简不遮挡） */}
+        {/* 视图 5：专心办案结果流（居中清晰排版 + 桌面右侧粘性取证清单，底部留足呼吸空间不挡内容） */}
         {showActiveCase && (
-          <div className="mx-auto max-w-[1000px] px-3.5 pb-12 pt-2.5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start lg:gap-6">
+          <div className="mx-auto max-w-[1000px] px-3.5 pb-24 pt-2.5 sm:px-6 sm:pb-24 sm:py-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start lg:gap-6">
             <div className="min-w-0 space-y-2.5 sm:space-y-3">
               {messages.map((msg, idx) => {
                 const isLast = idx === messages.length - 1;
@@ -2210,7 +2245,13 @@ export function AgentWorkspace() {
                         onToggleVoice={() => toggleVoice(msg.id, res.voiceSummary30s)}
                         alipayTrustCards={!res.auditBundle ? res.alipayTrustCards : []}
                         onConfirmTrustCard={handleConfirmTrustCard}
-                        onScriptCopied={() => markChecklistItemDone('send_script_or_addendum')}
+                        onScriptCopied={() => {
+                          markChecklistItemDone('send_script_or_addendum');
+                          setBubbleDismissedId(null);
+                          setBubblePrompt(
+                            '✓ 话术已复制！房东回完消息点我贴原话，马上帮你出下一轮反杀 →'
+                          );
+                        }}
                         onOpenShareCard={(liveDeposit, liveClaimed) => {
                           const cb = res.counterBundle;
                           if (!cb) return;
@@ -2507,131 +2548,238 @@ export function AgentWorkspace() {
         )}
       </main>
 
-      {/* 仅办案态出现的底部强可见度「接着追问 / 贴房东新回复」悬浮操作坞 */}
+      {/* 仅办案态出现的右下角「押金盾 AI 搭子」冒泡悬浮追问控件（不挡页面内容 + 主动冒泡一眼看见） */}
       {showActiveCase && (
-        <footer className="shrink-0 border-t-2 border-ink bg-card px-3.5 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-8px_24px_rgba(28,25,23,0.12)] sm:px-4">
-          <div className="mx-auto max-w-[1000px]">
-            {pendingRedactedImg && (
-              <div className="mb-2 flex items-center justify-between gap-2 border border-dashed border-persimmon bg-persimmon-wash/50 px-3 py-1.5 text-xs">
-                <span className="truncate font-semibold text-ink">✓ 已本地涂黑，点右侧「发送追问」即可识别</span>
+        <div
+          aria-label="继续追问浮窗"
+          className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-4 z-40 flex flex-col items-end gap-2.5 sm:bottom-6 sm:right-6"
+        >
+          {/* 展开态：精致悬浮追问卡片 */}
+          {followUpOpen && (
+            <div className="ds-bubble-pop w-[min(430px,calc(100vw-24px))] border-[1.5px] border-ink bg-card shadow-[6px_6px_0_rgba(28,25,23,0.22)]">
+              <div className="flex items-center justify-between gap-2 bg-ink px-3.5 py-2.5 text-card">
+                <div className="flex items-center gap-2">
+                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                    <span className="ds-ping-ring absolute inline-flex h-full w-full rounded-full bg-[#6EE7B7]" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-[#34D399]" />
+                  </span>
+                  <span className="font-serif text-[13.5px] font-bold tracking-wide">
+                    接着追问 · 贴房东新回复或继续拆招
+                  </span>
+                </div>
                 <button
                   type="button"
-                  aria-label="移除图片"
-                  onClick={() => {
-                    setPendingRedactedImg(null);
-                    setPendingSampleOcr(undefined);
-                    setPendingContractText(undefined);
+                  onClick={() => setFollowUpOpen(false)}
+                  aria-label="收起追问浮窗"
+                  className="inline-flex items-center gap-0.5 border border-card/30 px-2 py-0.5 font-mono text-[10.5px] text-card/90 hover:bg-card/15"
+                >
+                  收起 <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="p-3.5">
+                {/* 3 个高频快捷追问胶囊 */}
+                <div className="mb-2.5 flex flex-wrap gap-1.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFollowUpOpen(false);
+                      sendMessage('房东说发票早丢了，但熟人报价至少要扣我 1000 元，下一步怎么回？');
+                    }}
+                    className="ds-pressable border border-line-strong bg-paper px-2.5 py-1 font-medium text-ink hover:border-persimmon hover:text-persimmon-deep"
+                  >
+                    房东说“至少扣 1000”
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFollowUpOpen(false);
+                      sendMessage('房东现在已读不回甚至威胁拉黑我，怎么走 12345 和小额诉讼？');
+                    }}
+                    className="ds-pressable border border-line-strong bg-paper px-2.5 py-1 font-medium text-ink hover:border-persimmon hover:text-persimmon-deep"
+                  >
+                    房东拉黑不回怎么办
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="ds-pressable border border-persimmon/60 bg-persimmon-wash px-2.5 py-1 font-semibold text-persimmon-deep"
+                  >
+                    + 传房东新截图
+                  </button>
+                </div>
+
+                {pendingRedactedImg && (
+                  <div className="mb-2 flex items-center justify-between gap-2 border border-dashed border-persimmon bg-persimmon-wash px-2.5 py-1.5 text-xs">
+                    <span className="truncate font-semibold text-ink">
+                      ✓ 已本地涂黑，点下方「发送追问」即可识别
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="移除图片"
+                      onClick={() => {
+                        setPendingRedactedImg(null);
+                        setPendingSampleOcr(undefined);
+                        setPendingContractText(undefined);
+                      }}
+                      className="p-0.5 text-ink-soft hover:text-ink"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {voiceInputHint && (
+                  <p className="mb-2 border border-dashed border-line-strong bg-paper px-2.5 py-1.5 text-xs text-ink">
+                    {voiceInputHint}
+                  </p>
+                )}
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (
+                      isStreaming ||
+                      (!followUpInput.trim() && !pendingRedactedImg && !pendingContractText)
+                    ) {
+                      return;
+                    }
+                    setFollowUpOpen(false);
+                    sendMessage();
                   }}
-                  className="p-1 text-ink-soft hover:text-ink"
                 >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            )}
+                  <textarea
+                    ref={followUpInputRef}
+                    rows={3}
+                    value={followUpInput}
+                    onChange={(e) => setFollowUpInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        if (
+                          !isStreaming &&
+                          (followUpInput.trim() || pendingRedactedImg || pendingContractText)
+                        ) {
+                          setFollowUpOpen(false);
+                          sendMessage();
+                        }
+                      }
+                    }}
+                    placeholder="把房东的新回复贴这里，或直接追问（如：房东说只退一半怎么办？）…"
+                    aria-label="输入房东新回复或继续追问"
+                    className="w-full resize-none border-[1.5px] border-ink bg-white p-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-faint focus:border-persimmon focus:outline-none"
+                  />
 
-            {voiceInputHint && (
-              <p className="mb-2 border border-dashed border-line-strong bg-paper px-3 py-1.5 text-xs text-ink">
-                {voiceInputHint}
-              </p>
-            )}
+                  <div className="mt-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleVoiceInput('followup')}
+                        aria-label={listeningTarget === 'followup' ? '停止语音输入' : '语音输入追问'}
+                        className={`ds-btn-paper inline-flex h-9 items-center gap-1 px-2.5 text-xs font-semibold ${
+                          listeningTarget === 'followup'
+                            ? 'border-seal bg-seal-wash text-seal'
+                            : 'text-ink'
+                        }`}
+                      >
+                        {listeningTarget === 'followup' ? (
+                          <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Mic className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" />
+                        )}
+                        <span>{listeningTarget === 'followup' ? '停止' : '语音'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        aria-label="上传合同或聊天截图并本地涂黑"
+                        className="ds-btn-paper inline-flex h-9 items-center gap-1 px-2.5 text-xs font-semibold text-ink"
+                      >
+                        <ImagePlus className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" />
+                        <span>传截图</span>
+                      </button>
+                    </div>
 
-            {/* 桌面端明确引导 + 快捷追问胶囊（彻底解决底部追问栏“隐身看不见”） */}
-            <div className="mb-2 hidden items-center justify-between gap-2 text-[11.5px] sm:flex">
-              <div className="flex items-center gap-1.5">
-                <span className="bg-persimmon px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                  接着追问
-                </span>
-                <span className="font-semibold text-ink">
-                  房东回消息了？直接把原话贴下面，或点一句继续反杀：
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    sendMessage('房东说发票早丢了，但熟人报价至少要扣我 1000 元，下一步怎么回？')
-                  }
-                  className="ds-pressable border border-line-strong bg-paper px-2 py-0.5 text-[11px] font-medium text-ink hover:border-persimmon hover:text-persimmon-deep"
-                >
-                  房东说“至少扣 1000”
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    sendMessage('房东现在已读不回甚至威胁拉黑我，怎么走 12345 和小额诉讼？')
-                  }
-                  className="ds-pressable border border-line-strong bg-paper px-2 py-0.5 text-[11px] font-medium text-ink hover:border-persimmon hover:text-persimmon-deep"
-                >
-                  房东拉黑不回怎么办
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="ds-pressable border border-persimmon/60 bg-persimmon-wash px-2 py-0.5 text-[11px] font-semibold text-persimmon-deep"
-                >
-                  + 传房东新截图
-                </button>
+                    <button
+                      type="submit"
+                      disabled={
+                        isStreaming ||
+                        (!followUpInput.trim() && !pendingRedactedImg && !pendingContractText)
+                      }
+                      aria-label={isStreaming ? '核查中' : '发送追问'}
+                      className="ds-btn-primary h-9 px-4 text-xs font-bold disabled:opacity-55"
+                    >
+                      {isStreaming ? '核查中…' : '发送追问'}
+                    </button>
+                  </div>
+                </form>
               </div>
             </div>
+          )}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                sendMessage();
-              }}
-              className="flex items-center gap-2"
+          {/* 收起态：主动「冒个泡」纸面提示气泡（点击直接打开追问框，可点 × 关闭） */}
+          {!followUpOpen && bubblePrompt && !isStreaming && (
+            <div
+              role="status"
+              className="ds-bubble-pop relative max-w-[270px] border-[1.5px] border-ink bg-card px-3.5 py-2.5 text-xs shadow-[4px_4px_0_rgba(28,25,23,0.18)] sm:max-w-[310px]"
             >
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold text-forest">
+                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-forest" aria-hidden="true" />
+                  押金盾搭子在线
+                </span>
+                <button
+                  type="button"
+                  aria-label="关闭追问提示气泡"
+                  onClick={() => {
+                    setBubblePrompt(null);
+                    setBubbleDismissedId(lastAssistantMsg?.id || 'dismissed');
+                  }}
+                  className="p-0.5 text-ink-faint hover:text-ink"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
               <button
                 type="button"
-                onClick={() => toggleVoiceInput('followup')}
-                aria-label={listeningTarget === 'followup' ? '停止语音输入' : '语音输入追问'}
-                className={`ds-btn-paper flex h-10 shrink-0 items-center justify-center gap-1.5 px-2.5 text-xs font-semibold sm:px-3 ${
-                  listeningTarget === 'followup'
-                    ? 'border-seal bg-seal-wash text-seal'
-                    : 'text-ink'
-                }`}
+                onClick={() => {
+                  setBubblePrompt(null);
+                  setFollowUpOpen(true);
+                }}
+                className="block text-left text-[12.5px] font-semibold leading-snug text-ink hover:text-persimmon"
               >
-                {listeningTarget === 'followup' ? (
-                  <MicOff className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Mic className="h-4 w-4 text-persimmon" aria-hidden="true" />
-                )}
-                <span className="hidden sm:inline">语音</span>
+                {bubblePrompt}
               </button>
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                aria-label="上传合同或聊天截图并本地涂黑"
-                className="ds-btn-paper flex h-10 shrink-0 items-center justify-center gap-1.5 px-2.5 text-xs font-semibold text-ink sm:px-3"
-              >
-                <ImagePlus className="h-4 w-4 text-persimmon" aria-hidden="true" />
-                <span className="hidden sm:inline">传截图</span>
-              </button>
-
-              <input
-                type="text"
-                value={followUpInput}
-                onChange={(e) => setFollowUpInput(e.target.value)}
-                placeholder="把房东的新回复贴这里，或直接追问…"
-                aria-label="输入房东新回复或继续追问"
-                className="h-10 min-w-0 flex-1 border-[1.5px] border-ink bg-white px-3 text-sm font-medium text-ink placeholder:text-ink-soft focus:border-persimmon focus:outline-none"
+              {/* 指向下方悬浮按钮的小三角尾巴 */}
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-[7px] right-7 h-3 w-3 rotate-45 border-b-[1.5px] border-r-[1.5px] border-ink bg-card"
               />
+            </div>
+          )}
 
-              <button
-                type="submit"
-                disabled={
-                  isStreaming ||
-                  (!followUpInput.trim() && !pendingRedactedImg && !pendingContractText)
-                }
-                aria-label={isStreaming ? '核查中' : '发送追问'}
-                className="ds-btn-primary h-10 shrink-0 px-4 text-xs font-bold disabled:opacity-65 sm:px-5 sm:text-sm"
-              >
-                {isStreaming ? '核查中…' : '发送追问'}
-              </button>
-            </form>
-          </div>
-        </footer>
+          {/* 常驻右下角悬浮主按钮（带呼吸绿点，绝不漏看也不挡正文） */}
+          <button
+            type="button"
+            onClick={() => {
+              setBubblePrompt(null);
+              setFollowUpOpen((v) => !v);
+            }}
+            aria-expanded={followUpOpen}
+            aria-label={followUpOpen ? '收起继续追问浮窗' : '打开继续追问，贴房东新回复'}
+            className="ds-btn-primary inline-flex min-h-[44px] items-center gap-2 px-4 py-2 text-xs font-bold sm:px-4 sm:text-[13px]"
+          >
+            <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+              <span className="ds-ping-ring absolute inline-flex h-full w-full rounded-full bg-[#6EE7B7]" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#34D399]" />
+            </span>
+            <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{followUpOpen ? '收起追问' : '接着追问'}</span>
+            <span className="hidden border-l border-white/30 pl-2 font-normal text-white/90 sm:inline">
+              贴房东新回复
+            </span>
+          </button>
+        </div>
       )}
 
       <ResumeModal
