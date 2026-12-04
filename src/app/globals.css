@@ -51,25 +51,6 @@ body {
   }
 }
 
-/* Persimmon Edition sidebar perforated seam */
-.ds-sidebar {
-  position: relative;
-  background: var(--paper-deep);
-  border-right: 1px solid var(--line-strong);
-}
-
-.ds-sidebar::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: -1px;
-  bottom: 0;
-  width: 1px;
-  background: repeating-linear-gradient(to bottom, var(--ink) 0 6px, transparent 6px 12px);
-  opacity: 0.45;
-  pointer-events: none;
-}
-
 /* Panel title with 8px persimmon square lead */
 .ds-panel-title {
   display: flex;
@@ -87,6 +68,53 @@ body {
   height: 8px;
   flex-shrink: 0;
   background: var(--persimmon);
+}
+
+/* 120Hz GPU-only micro-motion (transform + opacity only, zero layout thrash) */
+@keyframes dsFadeSlide {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dsFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dsPulseOpacity {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ds-enter {
+  animation: dsFadeSlide 200ms var(--ease-out) both;
+}
+
+.ds-fade-in {
+  animation: dsFadeIn 150ms var(--ease-out) both;
+}
+
+.ds-pulse-dot {
+  animation: dsPulseOpacity 1.05s ease-in-out infinite;
+}
+
+.ds-skeleton-pulse {
+  animation: dsPulseOpacity 1.3s ease-in-out infinite;
 }
 
 /* Woodblock persimmon CTA: static 3px ink shadow, composite-only press transform */
@@ -148,7 +176,44 @@ body {
 }
 
 .ds-pressable:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.985);
+}
+
+/* 2x2 Landing Case Card: crisp woodblock lift & instant tactile press */
+.ds-case-card {
+  transition:
+    transform 160ms var(--ease-out),
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.ds-case-card:active:not(:disabled) {
+  transform: translate3d(0, 1px, 0) scale(0.992);
+}
+
+.ds-case-arrow {
+  transition:
+    transform 160ms var(--ease-out),
+    color 150ms ease;
+}
+
+/* Archival circular ink stamp (used for preset cards) */
+.ds-proto-stamp {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: 1.5px solid var(--seal);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 13px;
+  color: var(--seal);
+  transform: rotate(-8deg);
+  transition: transform 180ms var(--ease-out);
+  user-select: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -169,24 +234,18 @@ body {
     border-color: var(--persimmon);
     background-color: #ffffff;
   }
-}
-
-/* Archival circular ink stamp (used for preset cards) */
-.ds-proto-stamp {
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border: 1.5px solid var(--seal);
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--serif);
-  font-weight: 900;
-  font-size: 13px;
-  color: var(--seal);
-  transform: rotate(-8deg);
-  user-select: none;
+  .ds-case-card:hover:not(:disabled) {
+    transform: translate3d(0, -1.5px, 0);
+    border-color: var(--persimmon);
+    background-color: #ffffff;
+  }
+  .ds-case-card:hover:not(:disabled) .ds-case-arrow {
+    transform: translate3d(2px, 0, 0);
+    color: var(--persimmon);
+  }
+  .ds-case-card:hover:not(:disabled) .ds-proto-stamp {
+    transform: rotate(-3deg);
+  }
 }
 
 /* Straight underline tab indicator (GPU transform only) */
@@ -241,12 +300,21 @@ body {
 
 /* Reduced motion: drop spatial transforms, keep gentle opacity cues */
 @media (prefers-reduced-motion: reduce) {
+  .ds-enter,
+  .ds-fade-in,
+  .ds-pulse-dot,
+  .ds-skeleton-pulse {
+    animation: none;
+  }
   .ds-pressable:active:not(:disabled),
+  .ds-case-card:hover:not(:disabled),
+  .ds-case-card:active:not(:disabled),
+  .ds-case-card:hover:not(:disabled) .ds-case-arrow,
   .ds-btn-primary:active:not(:disabled),
   .ds-btn-ink:active:not(:disabled),
   .ds-btn-paper:active:not(:disabled) {
     transform: none;
-    opacity: 0.85;
+    opacity: 0.9;
   }
   .ds-sheet-backdrop[data-open='false'] .ds-sheet-panel,
   .ds-sheet-backdrop[data-open='true'] .ds-sheet-panel {

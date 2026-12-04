@@ -26,7 +26,7 @@ export function LegalRagCard({
   const [expandedId, setExpandedId] = useState<string | null>(rag.statutes[0]?.id ?? null);
 
   return (
-    <article aria-label="全量法典 RAG 检索研判单" className="border border-line-strong bg-card">
+    <article aria-label="全量法典 RAG 检索研判单" className="ds-enter border border-line-strong bg-card">
       <div className="px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-soft">
@@ -150,7 +150,7 @@ export function LegalRagCard({
                 </div>
 
                 {isOpen && (
-                  <div className="mt-2 border border-dashed border-line-strong bg-paper p-3">
+                  <div className="ds-fade-in mt-2 border border-dashed border-line-strong bg-paper p-3">
                     <p className="whitespace-pre-wrap font-serif text-[13px] leading-7 text-ink">
                       {st.fullText}
                     </p>

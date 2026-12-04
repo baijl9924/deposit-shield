@@ -194,7 +194,7 @@ export function StatuteRegistryPanel({
 
       {/* 子页 1：511 条官方核验法规原文（服务端 BM25 实时检索） */}
       {subTab === 'statutes' && (
-        <div className="mt-4">
+        <div className="ds-fade-in mt-4">
           {/* 专题分类 + 地区筛选 */}
           <div className="space-y-2.5 pb-4">
             <div className="flex flex-wrap items-center gap-1.5">

@@ -120,34 +120,51 @@ function ToolTraceRow({
 }) {
   const [expanded, setExpanded] = useState(false);
 
-  if (!steps || steps.length === 0) return null;
+  if (!streaming && (!steps || steps.length === 0)) return null;
 
   if (streaming) {
     return (
-      <div className="border border-line-strong bg-card px-4 py-3 text-xs">
+      <div className="ds-enter border border-line-strong bg-card px-4 py-3 text-xs">
         <div className="flex items-center justify-between font-semibold text-ink">
-          <span className="font-serif">押金盾正在自动查法规与当地标准</span>
-          <span className="font-mono tabular-nums text-persimmon">第 {steps.length} 步</span>
+          <span className="inline-flex items-center gap-2 font-serif">
+            <span className="ds-pulse-dot h-2 w-2 shrink-0 bg-persimmon" aria-hidden="true" />
+            押金盾正在自动查 {LAW_CORPUS_META.totalArticles} 条法规与当地标准
+          </span>
+          <span className="font-mono tabular-nums text-persimmon">
+            {steps.length > 0 ? `第 ${steps.length} 步` : '准备中'}
+          </span>
         </div>
         <div className="mt-2 space-y-1.5">
-          {steps.map((s, idx) => (
-            <div key={`${s.tool}-${idx}`} className="flex items-start gap-2">
+          {steps.length === 0 ? (
+            <div className="flex items-start gap-2">
               <span
-                className={`mt-1.5 h-1.5 w-1.5 shrink-0 ${
-                  s.status === 'done' ? 'bg-forest' : 'bg-persimmon'
-                }`}
+                className="ds-pulse-dot mt-1.5 h-1.5 w-1.5 shrink-0 bg-persimmon"
                 aria-hidden="true"
               />
-              <div className="min-w-0 flex-1">
-                <div className={s.status === 'done' ? 'text-ink-soft' : 'font-medium text-ink'}>
-                  {s.label}
-                </div>
-                {s.status === 'done' && s.summary && (
-                  <div className="text-[11px] text-forest">{s.summary}</div>
-                )}
+              <div className="min-w-0 flex-1 font-medium text-ink">
+                正在识别问题并检索现行租房法典与当地价格基准…
               </div>
             </div>
-          ))}
+          ) : (
+            steps.map((s, idx) => (
+              <div key={`${s.tool}-${idx}`} className="ds-fade-in flex items-start gap-2">
+                <span
+                  className={`mt-1.5 h-1.5 w-1.5 shrink-0 ${
+                    s.status === 'done' ? 'bg-forest' : 'ds-pulse-dot bg-persimmon'
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className={s.status === 'done' ? 'text-ink-soft' : 'font-medium text-ink'}>
+                    {s.label}
+                  </div>
+                  {s.status === 'done' && s.summary && (
+                    <div className="text-[11px] text-forest">{s.summary}</div>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     );
@@ -156,7 +173,7 @@ function ToolTraceRow({
   const totalMs = steps.reduce((acc, s) => acc + (s.durationMs || 0), 0);
 
   return (
-    <div className="border border-line-strong bg-card px-3.5 py-2.5 text-xs">
+    <div className="ds-fade-in border border-line-strong bg-card px-3.5 py-2.5 text-xs">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
@@ -183,7 +200,7 @@ function ToolTraceRow({
       </button>
 
       {expanded && (
-        <ol className="mt-2 space-y-1.5 border-t border-dotted border-line-strong pt-2 text-[11px]">
+        <ol className="ds-fade-in mt-2 space-y-1.5 border-t border-dotted border-line-strong pt-2 text-[11px]">
           {steps.map((s, idx) => (
             <li key={`${s.tool}-${idx}`} className="flex items-start justify-between gap-2">
               <span className="min-w-0 text-ink-soft">
@@ -205,6 +222,28 @@ function ToolTraceRow({
   );
 }
 
+function StreamingVerdictSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="ds-enter border border-line-strong bg-card px-4 py-4 sm:px-5"
+    >
+      <div className="ds-skeleton-pulse space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="h-3 w-36 bg-paper-deep" />
+          <div className="h-4 w-20 bg-paper-deep" />
+        </div>
+        <div className="h-7 w-56 bg-paper-deep" />
+        <div className="h-1.5 w-full bg-paper-deep" />
+        <div className="border-t border-dashed border-line-strong pt-3 space-y-2">
+          <div className="h-3.5 w-full bg-paper-deep" />
+          <div className="h-3.5 w-4/5 bg-paper-deep" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AgentWorkspace() {
   const [pageMode, setPageMode] = useState<PageMode>('home');
   const [city, setCity] = useState<string>('');
@@ -217,6 +256,7 @@ export function AgentWorkspace() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [alipayBanner, setAlipayBanner] = useState<string | null>(null);
+  const [expandedTariffStatuteId, setExpandedTariffStatuteId] = useState<string | null>(null);
 
   // 本地隐私打码态
   const [rawImageForRedact, setRawImageForRedact] = useState<string | null>(null);
@@ -376,6 +416,7 @@ export function AgentWorkspace() {
     setPendingContractText(undefined);
 
     userScrolledUpRef.current = false;
+    const isFirstTurn = messages.length === 0;
     const userMsgId = `u_${Date.now()}`;
     const assistantMsgId = `a_${Date.now() + 1}`;
     const displayUserText = queryText || '帮我审查这份已涂黑隐私的租房合同或聊天截图';
@@ -416,7 +457,11 @@ export function AgentWorkspace() {
     ]);
 
     requestAnimationFrame(() => {
-      scrollTargetIntoView(lastAssistantElRef.current, 'start');
+      if (isFirstTurn) {
+        scrollContainerRef.current?.scrollTo({ top: 0 });
+      } else {
+        scrollTargetIntoView(lastAssistantElRef.current, 'start');
+      }
     });
 
     setIsStreaming(true);
@@ -528,9 +573,6 @@ export function AgentWorkspace() {
                 setCity(autoData.extractedMeta.city);
               }
             }
-            requestAnimationFrame(() => {
-              scrollTargetIntoView(lastAssistantElRef.current, 'start');
-            });
           } else if (ev.type === 'error') {
             throw new Error(ev.message);
           }
@@ -715,7 +757,7 @@ export function AgentWorkspace() {
       >
         {/* 视图 1：法规与维修市价卷宗库（辅助专业底库，不抢首屏） */}
         {pageMode === 'statutes' && (
-          <div className="mx-auto max-w-[1000px]">
+          <div className="ds-enter mx-auto max-w-[1000px]">
             <div className="border-b border-dashed border-line-strong px-4 pb-3 pt-5 sm:px-7">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h1 className="font-serif text-[22px] font-black text-ink">
@@ -748,7 +790,7 @@ export function AgentWorkspace() {
 
         {/* 视图 2：本机案件夹完整页 */}
         {pageMode === 'cases' && (
-          <div className="mx-auto max-w-[1000px]">
+          <div className="ds-enter mx-auto max-w-[1000px]">
             <div className="border-b border-dashed border-line-strong px-4 pb-3 pt-5 sm:px-7">
               <h1 className="font-serif text-[22px] font-black text-ink">
                 我的租房案件夹与取证清单
@@ -785,9 +827,9 @@ export function AgentWorkspace() {
           </div>
         )}
 
-        {/* 视图 4：首屏 Hero + AI 原生统一求助框 + 3 大能力场景卡（3 秒一眼看懂押金盾是干啥的！） */}
+        {/* 视图 4：首屏 Hero + AI 原生统一求助框 + 2×2 四大真实生活场景卡 */}
         {showLandingHero && (
-          <div className="mx-auto max-w-[960px] px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
+          <div className="ds-fade-in mx-auto max-w-[960px] px-4 pb-10 pt-5 sm:px-6 sm:pt-7">
             {/* 1. 一眼看懂核心定位的 Hero */}
             <section aria-label="押金盾产品定位" className="max-w-[760px]">
               <div className="inline-flex max-w-full items-center gap-1.5 border border-line-strong bg-card px-2.5 py-1 text-[10.5px] sm:gap-2 sm:text-[11px]">
@@ -798,16 +840,18 @@ export function AgentWorkspace() {
                 <span className="text-ink-faint" aria-hidden="true">
                   ·
                 </span>
-                <span className="truncate font-mono text-ink-soft">2025《住房租赁条例》812号令</span>
+                <span className="truncate font-mono text-ink-soft">
+                  {LAW_CORPUS_META.totalLaws} 部真法典 {LAW_CORPUS_META.totalArticles} 条原文
+                </span>
               </div>
 
-              <h1 className="mt-3.5 font-serif text-[22px] font-black leading-[1.34] tracking-tight text-ink sm:mt-4 sm:text-[38px] sm:leading-[1.26]">
+              <h1 className="mt-3 font-serif text-[22px] font-black leading-[1.34] tracking-tight text-ink sm:mt-3.5 sm:text-[36px] sm:leading-[1.24]">
                 签合同怕踩坑、退租被扣押金？
                 <br />
                 <span className="text-persimmon">说一句大白话</span>，30 秒帮你反杀。
               </h1>
 
-              <p className="mt-2.5 text-[13.5px] leading-relaxed text-ink-soft sm:mt-3 sm:text-[15px]">
+              <p className="mt-2 text-[13.5px] leading-relaxed text-ink-soft sm:mt-2.5 sm:text-[14.5px]">
                 <strong className="font-semibold text-ink">签约前</strong> 3 分钟标红霸王条款、二房东暴雷风险与黑水电，自动写好《补充协议》；
                 <strong className="font-semibold text-ink">退租被“提灯定损”</strong>直接拆穿虚高维修价，出三档谈判话术、支付宝电子回单指引和 12345 投诉正文。
               </p>
@@ -816,7 +860,7 @@ export function AgentWorkspace() {
             {/* 2. AI 原生统一求助框（一句话 / 拍合同 / 传聊天截图，智能体自主判断全包） */}
             <section
               aria-label="直接向押金盾求助"
-              className="mt-6 border-[1.5px] border-ink bg-card shadow-[4px_4px_0_rgba(28,25,23,0.9)]"
+              className="mt-5 border-[1.5px] border-ink bg-card shadow-[4px_4px_0_rgba(28,25,23,0.9)]"
             >
               {pendingRedactedImg && (
                 <div className="flex items-center justify-between gap-2 border-b border-dashed border-line-strong bg-paper px-4 py-2.5 text-xs">
@@ -848,14 +892,14 @@ export function AgentWorkspace() {
                 </div>
               )}
 
-              <div className="p-4 sm:p-5">
+              <div className="p-3.5 sm:px-5 sm:py-4">
                 <label htmlFor="heroPromptInput" className="sr-only">
                   直接描述你的租房合同条款、水电单价或退租押金扣款情况
                 </label>
                 <textarea
                   ref={heroInputRef}
                   id="heroPromptInput"
-                  rows={3}
+                  rows={2}
                   value={promptInput}
                   onChange={(e) => setPromptInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -864,8 +908,8 @@ export function AgentWorkspace() {
                       submitHeroPrompt();
                     }
                   }}
-                  placeholder="直接说你遇到什么麻烦：比如“在杭州退租，房东说墙面发黄要扣 2200 押金” · “帮我审一下这份押二付三的合同” · “深圳电费收 1.5 元/度违法吗？”"
-                  className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-ink placeholder:text-ink-faint focus:outline-none"
+                  placeholder="直接说你的麻烦，如“杭州退租房东说墙面发黄扣 2200”，或贴合同条款、水电单价…"
+                  className="w-full resize-none bg-transparent text-[14.5px] leading-relaxed text-ink placeholder:text-ink-faint focus:outline-none sm:text-[15px]"
                 />
               </div>
 
@@ -918,77 +962,66 @@ export function AgentWorkspace() {
               </div>
             </section>
 
-            {/* 3. 三大核心场景 · 评委与租客 3 秒一键体验 */}
-            <section aria-label="三大核心场景一键体验" className="mt-8">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3.5">
+            {/* 3. 四大高频真实生活案例 · 2×2 均布，点一下 2 秒出完整方案 */}
+            <section aria-label="四大高频真实租房场景一键体验" className="mt-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3">
                 <h2 className="ds-panel-title text-[16px]">
-                  不知道怎么问？点一个真实场景，3 秒看完整方案
+                  挑一个常见坑，点一下立刻看完整方案
                 </h2>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCity('');
-                      sendMessage('房东乱扣我押金怎么办？', { explicitCity: '' });
-                    }}
-                    className="ds-pressable font-mono font-semibold text-persimmon-deep underline underline-offset-4"
-                  >
-                    试试“房东乱扣押金怎么办”
-                  </button>
-                  <span className="text-ink-faint" aria-hidden="true">
-                    ·
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      sendMessage('租期还没到，房东把房子卖了，新买家让我下周必须搬走合法吗？')
-                    }
-                    className="ds-pressable font-mono font-semibold text-ink underline underline-offset-4 hover:text-persimmon-deep"
-                  >
-                    冷门法条实测：“房东卖房赶我走合法吗？”
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCity('');
+                    sendMessage('房东乱扣我押金怎么办？', { explicitCity: '' });
+                  }}
+                  className="ds-pressable text-xs font-semibold text-persimmon-deep underline underline-offset-4"
+                >
+                  没理清金额？试试只说一句“房东乱扣我押金怎么办？”
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                {/* 能力一：退租被提灯定损反杀 */}
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                {/* 案例 1：退租提灯定损反杀 */}
                 <button
                   type="button"
                   onClick={() => sendMessage(SAMPLE_DISPUTE_CONTEXT, { explicitCity: '杭州' })}
-                  className="ds-hover-proto ds-pressable flex flex-col justify-between border border-line-strong bg-card p-4 text-left"
+                  className="ds-case-card flex flex-col justify-between border border-line-strong bg-card p-4 text-left sm:p-5"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5">
                         <span className="ds-proto-stamp" aria-hidden="true">
                           杀
                         </span>
                         <div>
-                          <div className="font-mono text-[10px] font-semibold tracking-wider text-seal">
+                          <div className="font-mono text-[10.5px] font-semibold tracking-wider text-seal">
                             退租押金反杀
                           </div>
                           <div className="font-mono text-[11px] text-ink-soft">
-                            杭州朝晖 · 押金 ¥3,000
+                            杭州拱墅朝晖 · 押金 ¥3,000
                           </div>
                         </div>
                       </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+                      <span className="shrink-0 border border-seal bg-persimmon-wash px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-seal">
+                        强扣 ¥2,200
+                      </span>
                     </div>
 
-                    <div className="mt-3 font-serif text-[15px] font-bold leading-snug text-ink">
-                      墙面发黄、空调滤网脏，房东没发票强扣 ¥2,200
+                    <div className="mt-3 font-serif text-[15.5px] font-bold leading-snug text-ink">
+                      “墙面发黄、空调滤网积灰，不给发票硬扣 ¥2,200”
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
-                      拆穿无票据虚高要价，直接给可微调金额的三档谈判话术、12345 投诉正文和模拟房东对线。
+                      拆穿把自然损耗算成全屋翻新的套路，按 12 类维修市价与 812 号令第 10 条，直接出可调金额三档话术与 12345 工单。
                     </p>
                   </div>
 
-                  <div className="mt-3.5 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-persimmon-deep">
-                    点击立看三档话术 + 12345 工单
+                  <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-persimmon-deep">
+                    <span className="truncate">三档话术 · 12345 工单 · 模拟对线</span>
+                    <ChevronRight className="ds-case-arrow h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
                   </div>
                 </button>
 
-                {/* 能力二：签前 3 分钟合同排雷 */}
+                {/* 案例 2：签前 3 分钟合同排雷 */}
                 <button
                   type="button"
                   onClick={() =>
@@ -1002,40 +1035,43 @@ export function AgentWorkspace() {
                       }
                     )
                   }
-                  className="ds-hover-proto ds-pressable flex flex-col justify-between border border-line-strong bg-card p-4 text-left"
+                  className="ds-case-card flex flex-col justify-between border border-line-strong bg-card p-4 text-left sm:p-5"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5">
                         <span className="ds-proto-stamp" aria-hidden="true">
                           排
                         </span>
                         <div>
-                          <div className="font-mono text-[10px] font-semibold tracking-wider text-seal">
+                          <div className="font-mono text-[10.5px] font-semibold tracking-wider text-seal">
                             签前合同排雷
                           </div>
                           <div className="font-mono text-[11px] text-ink-soft">
-                            附原图红框 · 查二房东
+                            杭州二房东公寓 · 附原图红框
                           </div>
                         </div>
                       </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+                      <span className="shrink-0 border border-seal bg-persimmon-wash px-1.5 py-0.5 font-mono text-[10px] font-bold text-seal">
+                        4 处高危暗坑
+                      </span>
                     </div>
 
-                    <div className="mt-3 font-serif text-[15px] font-bold leading-snug text-ink">
-                      “押二付三”租房合同，电费 1.5 元 + 500 元保洁费
+                    <div className="mt-3 font-serif text-[15.5px] font-bold leading-snug text-ink">
+                      “押二付三 + 1.5 元电费，提前退租押金全没收”
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
-                      原图红框标出 4 处暗坑、预警二房东长收短付资金风险，一键生成可抄在合同末页的《补充协议》。
+                      在合同原图精准画红框、查二房东长收短付资金爆雷风险，并自动写好可直接抄在合同末页的《补充协议》。
                     </p>
                   </div>
 
-                  <div className="mt-3.5 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-persimmon-deep">
-                    点击立看原图红框 + 补充协议
+                  <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-persimmon-deep">
+                    <span className="truncate">原图红框标坑 · 查长收短付 · 《补充协议》</span>
+                    <ChevronRight className="ds-case-arrow h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
                   </div>
                 </button>
 
-                {/* 能力三：1 秒查黑水电 */}
+                {/* 案例 3：深圳城中村黑水电核查 */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1044,36 +1080,83 @@ export function AgentWorkspace() {
                       explicitCity: '深圳',
                     });
                   }}
-                  className="ds-hover-proto ds-pressable flex flex-col justify-between border border-line-strong bg-card p-4 text-left"
+                  className="ds-case-card flex flex-col justify-between border border-line-strong bg-card p-4 text-left sm:p-5"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5">
                         <span className="ds-proto-stamp" aria-hidden="true">
                           查
                         </span>
                         <div>
-                          <div className="font-mono text-[10px] font-semibold tracking-wider text-seal">
-                            水电加价核查
+                          <div className="font-mono text-[10.5px] font-semibold tracking-wider text-seal">
+                            黑水电加价核查
                           </div>
                           <div className="font-mono text-[11px] text-ink-soft">
-                            全国 25 城发改委基准
+                            深圳城中村 · 25 城发改委价
                           </div>
                         </div>
                       </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+                      <span className="shrink-0 border border-seal bg-persimmon-wash px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-seal">
+                        年多花 ¥2,401
+                      </span>
                     </div>
 
-                    <div className="mt-3 font-serif text-[15px] font-bold leading-snug text-ink">
-                      深圳城中村电费 1.5 元/度、水费 9 元/吨违法吗？
+                    <div className="mt-3 font-serif text-[15.5px] font-bold leading-snug text-ink">
+                      “城中村电费 1.5 元/度、水费 9 元/吨违法吗？”
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
-                      对照当地居民阶梯水电标准，1 秒算清一年多花多少钱，直连支付宝生活缴费核账与 12315 依据。
+                      瞬时算清一年多交的冤枉钱，调出《深圳经济特区水电价规定》逾期最高罚 20 万原文，直连支付宝生活缴费核账。
                     </p>
                   </div>
 
-                  <div className="mt-3.5 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-persimmon-deep">
-                    点击 1 秒算清年损 + 30 秒语音
+                  <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-persimmon-deep">
+                    <span className="truncate">发改委价差 · 深圳罚则原文 · 12315 举报</span>
+                    <ChevronRight className="ds-case-arrow h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+                  </div>
+                </button>
+
+                {/* 案例 4：511 条法典 BM25 精读（卖房赶人 + 威胁换锁） */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    sendMessage(
+                      '租期还剩 7 个月，房东把房子卖了，新买家让我下周必须搬走，还说不搬就换锁合法吗？'
+                    )
+                  }
+                  className="ds-case-card flex flex-col justify-between border border-line-strong bg-card p-4 text-left sm:p-5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="ds-proto-stamp" aria-hidden="true">
+                          破
+                        </span>
+                        <div>
+                          <div className="font-mono text-[10.5px] font-semibold tracking-wider text-forest">
+                            511 条法典精读
+                          </div>
+                          <div className="font-mono text-[11px] text-ink-soft">
+                            买卖不破租赁 · 防暴力换锁
+                          </div>
+                        </div>
+                      </div>
+                      <span className="shrink-0 border border-forest bg-forest-wash px-1.5 py-0.5 font-mono text-[10px] font-bold text-forest">
+                        BM25 真原文
+                      </span>
+                    </div>
+
+                    <div className="mt-3 font-serif text-[15.5px] font-bold leading-snug text-ink">
+                      “租期还剩 7 个月，房东卖房让下周搬、不搬就换锁”
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
+                      从 18 部国家与地方租房法典实时 BM25 检索，逐条展示《民法典》第 725 条与 812 号令第 12 条原文及留证报警步骤。
+                    </p>
+                  </div>
+
+                  <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-dotted border-line-strong pt-2.5 font-mono text-[11px] font-semibold text-forest">
+                    <span className="truncate">查 511 条原文 · 3 步防换锁 · 一键转话术</span>
+                    <ChevronRight className="ds-case-arrow h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
                   </div>
                 </button>
               </div>
@@ -1121,7 +1204,7 @@ export function AgentWorkspace() {
                   return (
                     <div
                       key={msg.id}
-                      className="border border-line-strong bg-paper-deep px-4 py-3 text-xs text-ink"
+                      className="ds-enter border border-line-strong bg-paper-deep px-4 py-3 text-xs text-ink"
                     >
                       <span className="font-mono text-[10px] font-semibold text-persimmon-deep">
                         我的情况 ·
@@ -1157,12 +1240,14 @@ export function AgentWorkspace() {
                     ref={isLast ? lastAssistantElRef : undefined}
                     className="space-y-3.5 scroll-mt-4"
                   >
-                    {msg.steps && msg.steps.length > 0 && (
-                      <ToolTraceRow steps={msg.steps} streaming={msg.streaming} />
+                    {(msg.streaming || (msg.steps && msg.steps.length > 0)) && (
+                      <ToolTraceRow steps={msg.steps || []} streaming={msg.streaming} />
                     )}
 
+                    {msg.streaming && !res && !msg.errorText && <StreamingVerdictSkeleton />}
+
                     {msg.errorText && (
-                      <div className="border border-seal bg-card p-4 text-xs">
+                      <div className="ds-enter border border-seal bg-card p-4 text-xs">
                         <p className="font-serif font-bold text-seal">核查未完成</p>
                         <p className="mt-1 text-ink-soft">{msg.errorText}</p>
                         {msg.retryPayload && (
@@ -1182,7 +1267,7 @@ export function AgentWorkspace() {
 
                     {/* 纯文本/缺参追问场景 */}
                     {msg.text && !msg.errorText && !hasPrimaryCard && !showStandaloneTariff && (
-                      <div className="border border-line-strong bg-card p-4 sm:p-5">
+                      <div className="ds-enter border border-line-strong bg-card p-4 sm:p-5">
                         <p className="m-0 whitespace-pre-wrap text-[14px] leading-relaxed text-ink">
                           {msg.text}
                         </p>
@@ -1233,7 +1318,7 @@ export function AgentWorkspace() {
                     {showStandaloneTariff && res?.utilityTariff && (
                       <article
                         aria-label="当地水电价核查单"
-                        className="border border-line-strong bg-card"
+                        className="ds-enter border border-line-strong bg-card"
                       >
                         <div className="px-4 py-4 sm:px-5">
                           <div className="flex items-baseline justify-between gap-2 text-xs">
@@ -1312,27 +1397,70 @@ export function AgentWorkspace() {
                             {res.utilityTariff.policyNote}
                           </p>
 
-                          {res.statutes?.[0] && (
-                            <div className="mt-3 border-t border-dotted border-line-strong pt-3">
-                              <div className="flex items-baseline justify-between gap-2">
-                                <span className="font-serif font-bold text-ink">
-                                  {res.statutes[0].lawName}{' '}
-                                  <span className="font-mono text-[11px] text-seal">
-                                    {res.statutes[0].article}
-                                  </span>
+                          {res.statutes && res.statutes.length > 0 && (
+                            <div className="mt-3.5 border-t border-dotted border-line-strong pt-3">
+                              <div className="mb-2 flex items-baseline justify-between gap-2">
+                                <span className="font-mono text-[10.5px] font-semibold text-ink-soft">
+                                  BM25 命中 {Math.min(3, res.statutes.length)} 条现行法规原文
                                 </span>
-                                <a
-                                  href={res.statutes[0].sourceUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-medium text-forest underline underline-offset-2"
-                                >
-                                  原文 <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                                </a>
+                                <span className="font-mono text-[10px] text-ink-faint">
+                                  点击可展完整条文
+                                </span>
                               </div>
-                              <p className="mt-1 leading-relaxed text-ink-soft">
-                                {res.statutes[0].summary}
-                              </p>
+                              <div className="divide-y divide-dotted divide-line-strong border-y border-line-strong">
+                                {res.statutes.slice(0, 3).map((st, sIdx) => {
+                                  const key = `${msg.id}-${st.id}`;
+                                  const isOpen =
+                                    expandedTariffStatuteId === key ||
+                                    (expandedTariffStatuteId === null && sIdx === 0);
+                                  return (
+                                    <div key={st.id} className="py-2.5">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setExpandedTariffStatuteId(isOpen ? '__closed__' : key)
+                                          }
+                                          aria-expanded={isOpen}
+                                          className="min-w-0 flex-1 text-left"
+                                        >
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            {st.cityScope && st.cityScope !== '全国' && (
+                                              <span className="border border-persimmon bg-persimmon-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-persimmon-deep">
+                                                {st.cityScope}地方条例
+                                              </span>
+                                            )}
+                                            <span className="font-serif font-bold text-ink">
+                                              {st.lawName}{' '}
+                                              <span className="font-mono text-[11px] text-seal">
+                                                {st.article}
+                                              </span>
+                                            </span>
+                                          </div>
+                                          {!isOpen && (
+                                            <p className="mt-1 line-clamp-2 leading-relaxed text-ink-soft">
+                                              {st.summary}
+                                            </p>
+                                          )}
+                                        </button>
+                                        <a
+                                          href={st.sourceUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-medium text-forest underline underline-offset-2"
+                                        >
+                                          原文 <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                        </a>
+                                      </div>
+                                      {isOpen && (
+                                        <p className="ds-fade-in mt-2 whitespace-pre-wrap border border-dashed border-line-strong bg-paper p-2.5 font-serif text-[12.5px] leading-6 text-ink">
+                                          {st.fullText}
+                                        </p>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
                             </div>
                           )}
 

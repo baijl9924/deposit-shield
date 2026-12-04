@@ -188,7 +188,7 @@ export function CounterStrategyCard({
   };
 
   return (
-    <article aria-label="退租押金定损裁定单" className="border border-line-strong bg-card">
+    <article aria-label="退租押金定损裁定单" className="ds-enter border border-line-strong bg-card">
       {/* 顶栏金额与定论（Persimmon Edition 档案定损头） */}
       <div className="px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -278,7 +278,7 @@ export function CounterStrategyCard({
 
         {/* 实时金额与截止时间微调区（0ms 同步三档话术与顶栏统计） */}
         {editingAmounts && (
-          <div className="mt-3 space-y-3 border border-dashed border-line-strong bg-paper p-3 text-xs">
+          <div className="ds-fade-in mt-3 space-y-3 border border-dashed border-line-strong bg-paper p-3 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="font-medium text-ink-soft">合同押金（元）</span>
@@ -383,7 +383,7 @@ export function CounterStrategyCard({
       </div>
 
       {/* 标签主体 */}
-      <div className="px-4 py-4 sm:px-5">
+      <div key={activeTab} className="ds-fade-in px-4 py-4 sm:px-5">
         {/* Tab 1: 发给房东的三档话术 */}
         {activeTab === 'scripts' && (
           <div>

@@ -84,7 +84,7 @@ export function RiskAuditCard({
   };
 
   return (
-    <article aria-label="租房合同排雷单" className="border border-line-strong bg-card">
+    <article aria-label="租房合同排雷单" className="ds-enter border border-line-strong bg-card">
       {/* 顶栏核查结论（Persimmon Edition 档案批注头） */}
       <div className="px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -211,7 +211,7 @@ export function RiskAuditCard({
       </div>
 
       {/* 标签正文区 */}
-      <div className="px-4 py-4 sm:px-5">
+      <div key={activeTab} className="ds-fade-in px-4 py-4 sm:px-5">
         {activeTab === 'clauses' && (
           <div>
             {bundle.visionNotice && (
