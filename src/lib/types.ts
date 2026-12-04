@@ -289,6 +289,13 @@ export interface LegalRagResult {
   aiGrounded: boolean;
 }
 
+export interface ThoughtNote {
+  phase: 'parse' | 'retrieve' | 'verify' | 'reason';
+  title: string;
+  detail: string;
+  durationMs?: number;
+}
+
 export interface AutonomousAgentResult {
   mode: 'autonomous';
   reply: string;
@@ -304,6 +311,9 @@ export interface AutonomousAgentResult {
   alipayTrustCards: AlipayTrustCardData[];
   clarification?: ClarificationPrompt;
   traces: ToolTraceStep[];
+  thoughtNotes?: ThoughtNote[];
+  reasoningText?: string;
+  thinkingDurationMs?: number;
   extractedMeta?: {
     city?: string;
     depositAmount?: number;
@@ -315,6 +325,8 @@ export interface AutonomousAgentResult {
 export type StreamEvent =
   | { type: 'step_start'; step: ToolTraceStep }
   | { type: 'step_done'; step: ToolTraceStep }
+  | { type: 'thought_note'; note: ThoughtNote }
+  | { type: 'thought_delta'; delta: string }
   | { type: 'clarification'; clarification: ClarificationPrompt }
   | { type: 'result'; degraded: boolean; data: AuditBundle | CounterBundle | AutonomousAgentResult }
   | { type: 'error'; message: string };

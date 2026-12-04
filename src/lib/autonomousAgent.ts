@@ -11,6 +11,7 @@ import {
   OcrLineBox,
   RoleplayResult,
   StatuteItem,
+  ThoughtNote,
   ToolTraceStep,
   UtilityTariffResult,
 } from './types';
@@ -27,6 +28,7 @@ import {
   enhanceCounterWithQwen,
   enhanceRoleplayWithQwen,
   generateLegalRagAnswerWithQwen,
+  reasonUtilityTariffWithQwen,
 } from './dashscopeClient';
 
 const DEFAULT_DASHSCOPE_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
@@ -159,13 +161,17 @@ export interface AutonomousAgentInput {
   forceOffline?: boolean;
   onStepStart?: (step: ToolTraceStep) => void;
   onStepDone?: (step: ToolTraceStep) => void;
+  onThoughtNote?: (note: ThoughtNote) => void;
+  onThoughtDelta?: (delta: string) => void;
   onClarification?: (clar: ClarificationPrompt) => void;
 }
 
 export async function runAutonomousDepositAgent(
   input: AutonomousAgentInput
 ): Promise<AutonomousAgentResult> {
+  const tAgentStart = Date.now();
   const traces: ToolTraceStep[] = [];
+  const thoughtNotes: ThoughtNote[] = [];
   const alipayTrustCards: AlipayTrustCardData[] = [];
   let auditBundle: AuditBundle | undefined;
   let counterBundle: CounterBundle | undefined;
@@ -175,6 +181,7 @@ export async function runAutonomousDepositAgent(
   let legalRag: LegalRagResult | undefined;
   let clarification: ClarificationPrompt | undefined;
   let liveModelUsed: string | undefined;
+  let reasoningText = '';
 
   const corpusMeta = getCorpusMetadata();
   const combinedText = [input.query, input.contractText].filter(Boolean).join('\n').trim();
@@ -188,6 +195,15 @@ export async function runAutonomousDepositAgent(
   const emitDone = (step: ToolTraceStep) => {
     traces.push(step);
     input.onStepDone?.(step);
+  };
+  const emitNote = (note: ThoughtNote) => {
+    thoughtNotes.push(note);
+    input.onThoughtNote?.(note);
+  };
+  const emitDelta = (delta: string) => {
+    if (!delta) return;
+    reasoningText += delta;
+    input.onThoughtDelta?.(delta);
   };
 
   // 真 Legal RAG 工具：从 18 部国家与地方租房法典（511 条官方原文）执行中文 BM25 检索并回传完整原文给大模型
@@ -218,11 +234,19 @@ export async function runAutonomousDepositAgent(
       .map((s) => `${s.shortName || s.lawName}${s.article}`)
       .join('、');
 
+    const bm25Ms = Date.now() - t0;
     emitDone({
       ...step,
       status: 'done',
-      durationMs: Date.now() - t0,
+      durationMs: bm25Ms,
       summary: `BM25 命中 ${finalHits.length} 条原文：${hitLabels}`,
+    });
+
+    emitNote({
+      phase: 'retrieve',
+      title: `检索 ${corpusMeta.totalLaws} 部法典（${corpusMeta.totalArticles} 条原文）`,
+      detail: `结合问题语义${targetCity ? `并加权「${targetCity}」地方条例` : '（按全国现行法规）'}，BM25 命中 ${finalHits.length} 条原文：${hitLabels}。`,
+      durationMs: bm25Ms,
     });
 
     if (args.synthesizeAnswer !== false) {
@@ -234,7 +258,7 @@ export async function runAutonomousDepositAgent(
         const tAi = Date.now();
         const aiStep: ToolTraceStep = {
           tool: 'rag_grounded_synthesis',
-          label: '正在让大模型逐条精读召回的官方条文原文并生成解答…',
+          label: '正在让大模型逐条精读召回的官方条文原文并展开推演…',
           status: 'running',
         };
         emitStart(aiStep);
@@ -242,12 +266,14 @@ export async function runAutonomousDepositAgent(
           query: args.query || combinedText,
           city: targetCity,
           statutes: finalHits,
+          onThinkingDelta: emitDelta,
         });
         if (aiRes) {
           answer = aiRes.answer;
           actionChecklist = aiRes.actionChecklist;
           aiGrounded = true;
           liveModelUsed = aiRes.modelUsed;
+          if (!reasoningText && aiRes.reasoningText) emitDelta(aiRes.reasoningText);
           emitDone({
             ...aiStep,
             status: 'done',
@@ -329,17 +355,28 @@ export async function runAutonomousDepositAgent(
     });
     statutes = recalled;
 
+    const auditCity = auditBundle.extractedMeta?.city || targetCity || '当地';
+    const auditCompany = auditBundle.extractedMeta?.companyName;
+    const redCount = auditBundle.annotations.length;
+    const missCount = auditBundle.missingClauses.length;
+    emitNote({
+      phase: 'verify',
+      title: `完成 ${auditCity} 合同双检与风险画像`,
+      detail: `${auditCompany ? `识别出租方「${auditCompany}」${auditBundle.enterpriseRisk?.riskLevel === 'high' ? '（命中高危涉诉/长收短付预警）' : ''}；` : ''}对照示范合同与 511 条法典锁定 ${redCount} 处风险条款、${missCount} 项缺失保护条款${auditBundle.utilityTariff?.isOvercharged ? `，水电加价年损约 ¥${auditBundle.utilityTariff.estimatedYearlyOvercharge}` : ''}。`,
+    });
+
     if (canUseLiveLlm) {
       const tAi = Date.now();
       const aiStep: ToolTraceStep = {
         tool: 'qwen_audit_synthesis',
-        label: '正在结合 511 条法典原文与排雷清单生成本案签约建议…',
+        label: '正在结合 511 条法典原文与排雷清单推演签约避坑策略…',
         status: 'running',
       };
       emitStart(aiStep);
       const aiRes = await enhanceAuditWithQwen({
         contractText: rawContract,
         bundle: auditBundle,
+        onThinkingDelta: emitDelta,
       });
       if (aiRes) {
         auditBundle.summary = aiRes.summary;
@@ -347,6 +384,7 @@ export async function runAutonomousDepositAgent(
         auditBundle.runtimeMode = 'live_ai';
         auditBundle.aiModelUsed = aiRes.modelUsed;
         liveModelUsed = aiRes.modelUsed;
+        if (!reasoningText && aiRes.reasoningText) emitDelta(aiRes.reasoningText);
         emitDone({
           ...aiStep,
           status: 'done',
@@ -403,18 +441,30 @@ export async function runAutonomousDepositAgent(
     );
     statutes = counterBundle.statutes;
 
-    // 在线模式下，将 BM25 检索出的真实法条全文喂给大模型定制三档话术（彻底告别固定模板）
+    const cMeta = counterBundle.extractedMeta;
+    const topStatuteNames = counterBundle.statutes
+      .slice(0, 3)
+      .map((s) => `${s.shortName || s.lawName}${s.article}`)
+      .join('、');
+    emitNote({
+      phase: 'parse',
+      title: `拆解退租扣款事实与金额边界`,
+      detail: `${cMeta?.city ? `城市「${cMeta.city}」，` : ''}押金 ¥${cMeta?.depositAmount ?? 3000}、房东主张扣款 ¥${cMeta?.claimedDeduction ?? 2200}，锁定争议项【${counterBundle.extractedItems.join('、')}】；核对 12 类维修市价及 BM25 命中的 ${topStatuteNames} 等 ${counterBundle.statutes.length} 条原文${counterBundle.utilityTariff?.isOvercharged ? `，并检出水电加价（可联动 12315 反制）` : ''}。`,
+    });
+
+    // 在线模式下，将 BM25 检索出的真实法条全文喂给大模型推演并定制三档话术
     if (canUseLiveLlm) {
       const tAi = Date.now();
       const aiStep: ToolTraceStep = {
         tool: 'qwen_rag_script_synthesis',
-        label: '正在结合 BM25 召回的官方条文原文定制本案三档反杀话术…',
+        label: '正在精读 BM25 召回的官方条文原文并推演三档反杀策略…',
         status: 'running',
       };
       emitStart(aiStep);
       const aiRes = await enhanceCounterWithQwen({
         disputeContext: disputeCtx,
         bundle: counterBundle,
+        onThinkingDelta: emitDelta,
       });
       if (aiRes) {
         counterBundle.summary = aiRes.summary;
@@ -426,6 +476,7 @@ export async function runAutonomousDepositAgent(
         counterBundle.runtimeMode = 'live_ai';
         counterBundle.aiModelUsed = aiRes.modelUsed;
         liveModelUsed = aiRes.modelUsed;
+        if (!reasoningText && aiRes.reasoningText) emitDelta(aiRes.reasoningText);
         emitDone({
           ...aiStep,
           status: 'done',
@@ -483,14 +534,64 @@ export async function runAutonomousDepositAgent(
       city: utilityTariff.city !== '全国通用参考' ? utilityTariff.city : targetCity,
       topK: 5,
     });
+    const qMs = Date.now() - t0;
+    const hitLabels = statutes
+      .slice(0, 3)
+      .map((s) => `${s.shortName || s.lawName}${s.article}`)
+      .join('、');
     emitDone({
       ...step,
       status: 'done',
-      durationMs: Date.now() - t0,
+      durationMs: qMs,
       summary: utilityTariff.isOvercharged
         ? `${utilityTariff.city}水电违规加价，年约多收 ¥${utilityTariff.estimatedYearlyOvercharge}，BM25 命中 ${statutes.length} 条原文`
         : `BM25 命中 ${statutes.length} 条原文（${statutes[0]?.shortName || statutes[0]?.lawName}${statutes[0]?.article}）`,
     });
+
+    emitNote({
+      phase: 'verify',
+      title: `核对 ${utilityTariff.city} 发改委居民水电价与地方罚则`,
+      detail: `对照官方居民价（${utilityTariff.officialRangeLabel}）${utilityTariff.isOvercharged ? `判定属于违规加价，年损约 ¥${utilityTariff.estimatedYearlyOvercharge}` : '未发现明显加价'}；BM25 命中 ${hitLabels} 等 ${statutes.length} 条原文。`,
+      durationMs: qMs,
+    });
+
+    if (canUseLiveLlm) {
+      const tAi = Date.now();
+      const aiStep: ToolTraceStep = {
+        tool: 'qwen_tariff_reasoning',
+        label: '正在结合当地水电罚则原文推演举报抓手与核账策略…',
+        status: 'running',
+      };
+      emitStart(aiStep);
+      const aiRes = await reasonUtilityTariffWithQwen({
+        query: args.question,
+        tariff: utilityTariff,
+        statutes,
+        onThinkingDelta: emitDelta,
+      });
+      if (aiRes) {
+        utilityTariff = {
+          ...utilityTariff,
+          policyNote: aiRes.policyNote,
+        };
+        liveModelUsed = aiRes.modelUsed;
+        if (!reasoningText && aiRes.reasoningText) emitDelta(aiRes.reasoningText);
+        emitDone({
+          ...aiStep,
+          status: 'done',
+          durationMs: Date.now() - tAi,
+          summary: `${aiRes.modelUsed} 已精读地方水电罚则完成举报路径推演`,
+        });
+      } else {
+        emitDone({
+          ...aiStep,
+          status: 'done',
+          durationMs: Date.now() - tAi,
+          summary: '已保持本地发改委价差与法规原文明细',
+        });
+      }
+    }
+
     return {
       utilityTariff,
       recalledStatutes: statutes.slice(0, 4).map((s) => ({
@@ -605,6 +706,12 @@ export async function runAutonomousDepositAgent(
       quickOptions: args.quickOptions.slice(0, 4),
     };
     input.onClarification?.(clarification);
+    emitNote({
+      phase: 'parse',
+      title: '识别关键信息缺口，先澄清再给精准方案',
+      detail: `当前缺少 ${args.missingSlots.join(' / ') || '关键事实'}，为了避免给出套话模板，先确认城市与具体扣款项后再联动地方条例与维修市价。`,
+      durationMs: Date.now() - t0,
+    });
     emitDone({
       ...step,
       status: 'done',
@@ -923,6 +1030,9 @@ export async function runAutonomousDepositAgent(
     alipayTrustCards,
     clarification,
     traces,
+    thoughtNotes,
+    reasoningText: reasoningText.trim() || undefined,
+    thinkingDurationMs: Date.now() - tAgentStart,
     extractedMeta: {
       city: inferredCity || auditBundle?.extractedMeta?.city || counterBundle?.extractedMeta?.city,
       depositAmount: counterBundle?.extractedMeta?.depositAmount ?? input.depositAmount,

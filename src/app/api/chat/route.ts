@@ -195,6 +195,8 @@ export async function POST(req: NextRequest) {
           forceOffline: Boolean(body.forceOffline) || !allowed,
           onStepStart: emit ? (step) => emit({ type: 'step_start', step }) : undefined,
           onStepDone: emit ? (step) => emit({ type: 'step_done', step }) : undefined,
+          onThoughtNote: emit ? (note) => emit({ type: 'thought_note', note }) : undefined,
+          onThoughtDelta: emit ? (delta) => emit({ type: 'thought_delta', delta }) : undefined,
           onClarification: emit ? (clarification) => emit({ type: 'clarification', clarification }) : undefined,
         });
         if (visionTrace) autoRes.traces.unshift(visionTrace);

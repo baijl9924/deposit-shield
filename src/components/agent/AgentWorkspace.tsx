@@ -25,6 +25,7 @@ import {
   OcrLineBox,
   ResumeSnapshot,
   StreamEvent,
+  ThoughtNote,
   ToolTraceStep,
 } from '@/lib/types';
 import { SUPPORTED_CITIES } from '@/lib/tools/utilityTariff';
@@ -67,6 +68,9 @@ interface ChatMessage {
   text: string;
   imagePreview?: string;
   steps?: ToolTraceStep[];
+  thoughtNotes?: ThoughtNote[];
+  reasoningText?: string;
+  thinkingDurationMs?: number;
   result?: AutonomousAgentResult;
   clarification?: ClarificationPrompt;
   streaming?: boolean;
@@ -111,86 +115,163 @@ function BrandShieldMark({ className = 'h-8 w-8' }: { className?: string }) {
   );
 }
 
-function ToolTraceRow({
+const PHASE_LABELS: Record<ThoughtNote['phase'], string> = {
+  parse: '拆解',
+  retrieve: '检索',
+  verify: '核验',
+  reason: '推演',
+};
+
+function ThinkingProcessPanel({
   steps,
+  thoughtNotes = [],
+  reasoningText = '',
+  thinkingDurationMs,
+  modelUsed,
   streaming,
 }: {
   steps: ToolTraceStep[];
+  thoughtNotes?: ThoughtNote[];
+  reasoningText?: string;
+  thinkingDurationMs?: number;
+  modelUsed?: string;
   streaming?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const startRef = useRef<number>(Date.now());
+  const streamBoxRef = useRef<HTMLDivElement | null>(null);
 
-  if (!streaming && (!steps || steps.length === 0)) return null;
+  useEffect(() => {
+    if (!streaming) return;
+    startRef.current = Date.now();
+    setElapsedMs(0);
+    const id = window.setInterval(() => {
+      setElapsedMs(Date.now() - startRef.current);
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [streaming]);
+
+  useEffect(() => {
+    if (streaming && streamBoxRef.current) {
+      streamBoxRef.current.scrollTop = streamBoxRef.current.scrollHeight;
+    }
+  }, [streaming, reasoningText]);
+
+  const hasContent =
+    Boolean(streaming) ||
+    steps.length > 0 ||
+    thoughtNotes.length > 0 ||
+    reasoningText.trim().length > 0;
+  if (!hasContent) return null;
+
+  const displaySec = (
+    (streaming
+      ? elapsedMs
+      : thinkingDurationMs ?? steps.reduce((acc, s) => acc + (s.durationMs || 0), 0)) / 1000
+  ).toFixed(1);
+
+  const runningStep = steps.find((s) => s.status === 'running');
+  const cleanReasoning = reasoningText.trim();
 
   if (streaming) {
     return (
-      <div className="ds-enter border border-line-strong bg-card px-4 py-3 text-xs">
-        <div className="flex items-center justify-between font-semibold text-ink">
-          <span className="inline-flex items-center gap-2 font-serif">
+      <section
+        aria-label="智能体实时思考过程"
+        className="ds-enter border border-line-strong bg-card text-xs"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-dashed border-line-strong bg-paper/75 px-4 py-2.5">
+          <span className="inline-flex items-center gap-2 font-serif text-[13px] font-bold text-ink">
             <span className="ds-pulse-dot h-2 w-2 shrink-0 bg-persimmon" aria-hidden="true" />
-            押金盾正在自动查 {LAW_CORPUS_META.totalArticles} 条法规与当地标准
+            正在思考并核验 {LAW_CORPUS_META.totalArticles} 条现行法典…
           </span>
-          <span className="font-mono tabular-nums text-persimmon">
-            {steps.length > 0 ? `第 ${steps.length} 步` : '准备中'}
+          <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-persimmon-deep">
+            已思考 {displaySec}s
           </span>
         </div>
-        <div className="mt-2 space-y-1.5">
-          {steps.length === 0 ? (
-            <div className="flex items-start gap-2">
+
+        <div className="space-y-2.5 px-4 py-3">
+          {/* 阶段 1：事实拆解与工具证据节点 */}
+          {thoughtNotes.length > 0 ? (
+            <div className="space-y-2">
+              {thoughtNotes.map((note, idx) => (
+                <div key={`${note.phase}-${idx}`} className="ds-fade-in flex items-start gap-2">
+                  <span className="mt-0.5 shrink-0 border border-forest/45 bg-forest-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-forest">
+                    {PHASE_LABELS[note.phase]}
+                  </span>
+                  <div className="min-w-0 flex-1 leading-relaxed">
+                    <span className="font-semibold text-ink">{note.title}：</span>
+                    <span className="text-ink-soft">{note.detail}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex items-start gap-2 text-ink-soft">
               <span
                 className="ds-pulse-dot mt-1.5 h-1.5 w-1.5 shrink-0 bg-persimmon"
                 aria-hidden="true"
               />
-              <div className="min-w-0 flex-1 font-medium text-ink">
-                正在识别问题并检索现行租房法典与当地价格基准…
+              <span>
+                {runningStep?.label || '正在拆解你的诉求关键词、定位所在城市并检索相关法典原文…'}
+              </span>
+            </div>
+          )}
+
+          {/* 阶段 2：当前运行中的工具步骤提示 */}
+          {runningStep && thoughtNotes.length > 0 && !cleanReasoning && (
+            <div className="ds-fade-in flex items-center gap-2 font-mono text-[11px] text-persimmon-deep">
+              <span className="ds-pulse-dot h-1.5 w-1.5 shrink-0 bg-persimmon" aria-hidden="true" />
+              <span>{runningStep.label}</span>
+            </div>
+          )}
+
+          {/* 阶段 3：大模型逐字流式原生推理链 */}
+          {cleanReasoning && (
+            <div className="ds-fade-in border-t border-dotted border-line-strong pt-2.5">
+              <div className="mb-1.5 flex items-center justify-between font-mono text-[10.5px] text-ink-faint">
+                <span className="font-semibold text-persimmon-deep">实时推理思路</span>
+                <span>逐字生成中</span>
+              </div>
+              <div
+                ref={streamBoxRef}
+                className="max-h-44 overflow-y-auto border-l-2 border-persimmon bg-paper/85 px-3 py-2 text-[12.5px] leading-relaxed text-ink-soft"
+              >
+                <span className="whitespace-pre-wrap">{cleanReasoning}</span>
+                <span
+                  aria-hidden="true"
+                  className="ds-pulse-dot ml-0.5 inline-block h-3.5 w-[2px] bg-persimmon align-middle"
+                />
               </div>
             </div>
-          ) : (
-            steps.map((s, idx) => (
-              <div key={`${s.tool}-${idx}`} className="ds-fade-in flex items-start gap-2">
-                <span
-                  className={`mt-1.5 h-1.5 w-1.5 shrink-0 ${
-                    s.status === 'done' ? 'bg-forest' : 'ds-pulse-dot bg-persimmon'
-                  }`}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className={s.status === 'done' ? 'text-ink-soft' : 'font-medium text-ink'}>
-                    {s.label}
-                  </div>
-                  {s.status === 'done' && s.summary && (
-                    <div className="text-[11px] text-forest">{s.summary}</div>
-                  )}
-                </div>
-              </div>
-            ))
           )}
         </div>
-      </div>
+      </section>
     );
   }
 
-  const totalMs = steps.reduce((acc, s) => acc + (s.durationMs || 0), 0);
-
   return (
-    <div className="ds-fade-in border border-line-strong bg-card px-3.5 py-2.5 text-xs">
+    <section
+      aria-label="智能体思考过程记录"
+      className="ds-fade-in border border-line-strong bg-card text-xs"
+    >
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="flex w-full items-center justify-between gap-2 text-left"
+        className="flex w-full items-center justify-between gap-2 bg-paper/65 px-3.5 py-2.5 text-left"
       >
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <Check className="h-3.5 w-3.5 shrink-0 text-forest" aria-hidden="true" />
-          <span className="truncate font-semibold text-ink">已核对 {steps.length} 项依据</span>
-          {totalMs > 0 && (
-            <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-faint">
-              {totalMs}ms
-            </span>
-          )}
+          <span className="truncate font-serif font-bold text-ink">
+            思考过程（已用 {displaySec}s）
+          </span>
+          <span className="hidden shrink-0 font-mono text-[10.5px] text-ink-soft sm:inline">
+            · 核验 {steps.length} 步{modelUsed ? ` · ${modelUsed} 原文推演` : ''}
+          </span>
         </span>
-        <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-medium text-persimmon-deep">
-          {expanded ? '收起' : '看明细'}
+        <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-semibold text-persimmon-deep">
+          {expanded ? '收起思考' : '展开全文'}
           {expanded ? (
             <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
           ) : (
@@ -199,26 +280,92 @@ function ToolTraceRow({
         </span>
       </button>
 
-      {expanded && (
-        <ol className="ds-fade-in mt-2 space-y-1.5 border-t border-dotted border-line-strong pt-2 text-[11px]">
-          {steps.map((s, idx) => (
-            <li key={`${s.tool}-${idx}`} className="flex items-start justify-between gap-2">
-              <span className="min-w-0 text-ink-soft">
-                <strong className="font-semibold text-ink">
-                  {s.label.replace(/^正在/, '').replace(/…$/, '')}：
-                </strong>
-                {s.summary || '核查完成'}
+      {/* 默认展示 2 行真实思考摘要，让人一眼看到是如何推理出来的，而不是直接抄答案 */}
+      {!expanded && (thoughtNotes.length > 0 || cleanReasoning) && (
+        <div
+          onClick={() => setExpanded(true)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setExpanded(true);
+            }
+          }}
+          className="cursor-pointer border-t border-dotted border-line-strong px-3.5 py-2.5 text-[12px] leading-relaxed text-ink-soft transition-colors hover:bg-paper/60"
+        >
+          {thoughtNotes.length > 0 && (
+            <div className="line-clamp-1 text-ink">
+              <span className="mr-1.5 border border-forest/40 bg-forest-wash px-1 py-0.5 font-mono text-[10px] font-semibold text-forest">
+                {PHASE_LABELS[thoughtNotes[0].phase]}
               </span>
-              {typeof s.durationMs === 'number' && (
-                <span className="shrink-0 font-mono tabular-nums text-ink-faint">
-                  {s.durationMs}ms
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
+              <span className="font-medium">{thoughtNotes[0].title}：</span>
+              <span className="text-ink-soft">{thoughtNotes[0].detail}</span>
+            </div>
+          )}
+          {cleanReasoning && (
+            <p className="mt-1.5 line-clamp-2 border-l-2 border-persimmon/75 pl-2.5 text-[12px] leading-relaxed text-ink-soft">
+              {cleanReasoning}
+            </p>
+          )}
+        </div>
       )}
-    </div>
+
+      {/* 展开后展示完整思考链 + 全部工具核查步骤与真实耗时 */}
+      {expanded && (
+        <div className="ds-fade-in space-y-3 border-t border-dashed border-line-strong px-3.5 py-3">
+          {thoughtNotes.length > 0 && (
+            <div className="space-y-2">
+              {thoughtNotes.map((note, idx) => (
+                <div key={`${note.phase}-${idx}`} className="flex items-start gap-2">
+                  <span className="mt-0.5 shrink-0 border border-forest/45 bg-forest-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-forest">
+                    {PHASE_LABELS[note.phase]}
+                  </span>
+                  <div className="min-w-0 flex-1 leading-relaxed">
+                    <span className="font-semibold text-ink">{note.title}：</span>
+                    <span className="text-ink-soft">{note.detail}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {cleanReasoning && (
+            <div className="border-l-2 border-persimmon bg-paper/85 px-3 py-2.5">
+              <div className="mb-1 flex items-center justify-between font-mono text-[10.5px] text-ink-faint">
+                <span className="font-semibold text-persimmon-deep">
+                  大模型原生推理过程{modelUsed ? `（${modelUsed}）` : ''}
+                </span>
+                <span>{cleanReasoning.length} 字</span>
+              </div>
+              <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-ink-soft">
+                {cleanReasoning}
+              </p>
+            </div>
+          )}
+
+          {steps.length > 0 && (
+            <ol className="space-y-1.5 border-t border-dotted border-line-strong pt-2.5 text-[11px]">
+              {steps.map((s, idx) => (
+                <li key={`${s.tool}-${idx}`} className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 text-ink-soft">
+                    <strong className="font-semibold text-ink">
+                      {s.label.replace(/^正在/, '').replace(/…$/, '')}：
+                    </strong>
+                    {s.summary || '核查完成'}
+                  </span>
+                  {typeof s.durationMs === 'number' && (
+                    <span className="shrink-0 font-mono tabular-nums text-ink-faint">
+                      {s.durationMs}ms
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -439,6 +586,8 @@ export function AgentWorkspace() {
         role: 'assistant',
         text: '',
         steps: [],
+        thoughtNotes: [],
+        reasoningText: '',
         streaming: true,
         retryPayload: {
           text: displayUserText,
@@ -529,6 +678,22 @@ export function AgentWorkspace() {
                 return { ...m, steps };
               })
             );
+          } else if (ev.type === 'thought_note') {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? { ...m, thoughtNotes: [...(m.thoughtNotes || []), ev.note] }
+                  : m
+              )
+            );
+          } else if (ev.type === 'thought_delta') {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? { ...m, reasoningText: (m.reasoningText || '') + ev.delta }
+                  : m
+              )
+            );
           } else if (ev.type === 'clarification') {
             setMessages((prev) =>
               prev.map((m) =>
@@ -546,6 +711,11 @@ export function AgentWorkspace() {
                       result: autoData,
                       clarification: autoData.clarification,
                       steps: autoData.traces.length ? autoData.traces : m.steps,
+                      thoughtNotes: autoData.thoughtNotes?.length
+                        ? autoData.thoughtNotes
+                        : m.thoughtNotes,
+                      reasoningText: autoData.reasoningText || m.reasoningText,
+                      thinkingDurationMs: autoData.thinkingDurationMs,
                       streaming: false,
                     }
                   : m
@@ -1240,8 +1410,18 @@ export function AgentWorkspace() {
                     ref={isLast ? lastAssistantElRef : undefined}
                     className="space-y-3.5 scroll-mt-4"
                   >
-                    {(msg.streaming || (msg.steps && msg.steps.length > 0)) && (
-                      <ToolTraceRow steps={msg.steps || []} streaming={msg.streaming} />
+                    {(msg.streaming ||
+                      (msg.steps && msg.steps.length > 0) ||
+                      (msg.thoughtNotes && msg.thoughtNotes.length > 0) ||
+                      Boolean(msg.reasoningText)) && (
+                      <ThinkingProcessPanel
+                        steps={msg.steps || []}
+                        thoughtNotes={msg.thoughtNotes}
+                        reasoningText={msg.reasoningText}
+                        thinkingDurationMs={msg.thinkingDurationMs}
+                        modelUsed={res?.aiModelUsed}
+                        streaming={msg.streaming}
+                      />
                     )}
 
                     {msg.streaming && !res && !msg.errorText && <StreamingVerdictSkeleton />}
