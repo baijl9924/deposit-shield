@@ -37,11 +37,11 @@ interface CounterStrategyCardProps {
 
 const DEADLINE_OPTIONS = ['今天 18:00', '今晚 20:00', '明天 12:00'] as const;
 
-const COUNTER_TABS: Array<{ key: CounterTabKey; label: string }> = [
-  { key: 'scripts', label: '发给房东' },
-  { key: 'breakdown', label: '市价与法条' },
-  { key: 'ticket', label: '12345 工单' },
-  { key: 'roleplay', label: '模拟对线' },
+const COUNTER_TABS: Array<{ key: CounterTabKey; step: string; label: string; hint: string }> = [
+  { key: 'scripts', step: '01', label: '发给房东', hint: '3 档话术' },
+  { key: 'breakdown', step: '02', label: '市价与法条', hint: '免赔依据' },
+  { key: 'ticket', step: '03', label: '12345 工单', hint: '直接提交' },
+  { key: 'roleplay', step: '04', label: '模拟对线', hint: '先练一轮' },
 ];
 
 const TIER_TABS: Array<{ key: TierKey; label: string }> = [
@@ -134,7 +134,6 @@ export function CounterStrategyCard({
   }, [bundle.ticket.fullPackageText, baseClaimed, baseDeposit, safeClaimed, safeDeposit]);
 
   const currentTier = liveTiers.find((t) => t.level === activeTier) || liveTiers[0];
-  const activeTabIdx = COUNTER_TABS.findIndex((t) => t.key === activeTab);
 
   const copyText = async (text: string, key: string, markChecklist = false) => {
     const ok = await copyToClipboard(text);
@@ -397,22 +396,18 @@ export function CounterStrategyCard({
         )}
       </div>
 
-      {/* 柿红下划线 4 分区标签 */}
+      {/* 高对比 4 大功能区导航（解决主 Tab 隐身问题，明确压过下方 3 档子切换） */}
       <div
         role="tablist"
         aria-label="退租维权工作区"
-        className="relative flex border-y border-line-strong bg-paper-deep/60"
+        className="grid grid-cols-2 gap-1.5 border-y-[1.5px] border-ink bg-paper-deep p-2 sm:grid-cols-4"
       >
-        <div
-          aria-hidden="true"
-          className="ds-tab-bar pointer-events-none absolute bottom-0 left-0 h-[2px] bg-persimmon"
-          style={{
-            width: '25%',
-            transform: `translateX(${activeTabIdx * 100}%)`,
-          }}
-        />
         {COUNTER_TABS.map((tab) => {
           const selected = tab.key === activeTab;
+          const badgeText =
+            tab.key === 'breakdown'
+              ? `${bundle.statutes.length}条原文`
+              : tab.hint;
           return (
             <button
               key={tab.key}
@@ -420,11 +415,31 @@ export function CounterStrategyCard({
               role="tab"
               aria-selected={selected}
               onClick={() => setActiveTab(tab.key)}
-              className={`min-h-[42px] flex-1 px-1 text-xs font-medium transition-colors ${
-                selected ? 'bg-card font-bold text-ink' : 'text-ink-soft'
+              className={`ds-pressable flex min-h-[48px] flex-col items-start justify-center border px-2.5 py-1.5 text-left transition-colors ${
+                selected
+                  ? 'border-ink bg-ink text-card shadow-[2px_2px_0_#E05A2B]'
+                  : 'border-line-strong bg-card text-ink hover:border-persimmon'
               }`}
             >
-              {tab.label}
+              <span className="flex w-full items-center justify-between gap-1">
+                <span
+                  className={`font-mono text-[10px] font-bold ${
+                    selected ? 'text-persimmon' : 'text-persimmon-deep'
+                  }`}
+                >
+                  {tab.step}
+                </span>
+                <span
+                  className={`truncate font-mono text-[10px] ${
+                    selected ? 'text-card/80' : 'text-ink-soft'
+                  }`}
+                >
+                  {badgeText}
+                </span>
+              </span>
+              <span className="mt-0.5 text-[12.5px] font-bold leading-tight">
+                {tab.label}
+              </span>
             </button>
           );
         })}
@@ -435,7 +450,10 @@ export function CounterStrategyCard({
         {/* Tab 1: 发给房东的三档话术 */}
         {activeTab === 'scripts' && (
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-0.5 font-mono text-[11px] font-semibold text-ink-soft">
+                话术力度：
+              </span>
               {TIER_TABS.map((tier) => {
                 const selected = activeTier === tier.key;
                 return (
@@ -443,10 +461,10 @@ export function CounterStrategyCard({
                     key={tier.key}
                     type="button"
                     onClick={() => setActiveTier(tier.key)}
-                    className={`ds-pressable min-h-[34px] flex-1 border text-xs font-medium ${
+                    className={`ds-pressable min-h-[32px] flex-1 border px-2.5 text-xs transition-colors sm:flex-none ${
                       selected
-                        ? 'border-ink bg-ink text-card font-bold'
-                        : 'border-line-strong bg-paper text-ink-soft'
+                        ? 'border-persimmon bg-persimmon-wash font-bold text-persimmon-deep'
+                        : 'border-line-strong bg-paper/80 font-medium text-ink-soft hover:text-ink'
                     }`}
                   >
                     {tier.label}
@@ -487,6 +505,32 @@ export function CounterStrategyCard({
                 className="ds-btn-paper inline-flex min-h-[42px] items-center justify-center px-3.5 text-xs font-semibold"
               >
                 先模拟对线
+              </button>
+            </div>
+
+            {/* 下一步串联导流条：确保用户不会漏用市价法条、12345 工单与模拟对线 */}
+            <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-dotted border-line-strong pt-3 text-[11.5px]">
+              <span className="font-mono font-semibold text-ink-soft">房东还不退？下一步：</span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('breakdown')}
+                className="ds-pressable border border-line-strong bg-paper px-2.5 py-1 font-medium text-ink hover:border-persimmon hover:text-persimmon-deep"
+              >
+                02 查市价与法条 →
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('ticket')}
+                className="ds-pressable border border-persimmon/60 bg-persimmon-wash px-2.5 py-1 font-semibold text-persimmon-deep"
+              >
+                03 去提 12345 工单 →
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('roleplay')}
+                className="ds-pressable border border-line-strong bg-paper px-2.5 py-1 font-medium text-ink hover:border-persimmon hover:text-persimmon-deep"
+              >
+                04 模拟房东演练 →
               </button>
             </div>
           </div>

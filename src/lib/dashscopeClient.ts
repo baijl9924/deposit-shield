@@ -12,7 +12,7 @@ import {
 const DEFAULT_DASHSCOPE_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
 
 const META_LINE_RE =
-  /(json|summary|voicesummary|tiers|gentle|legal|ultimatum|policynote|actionchecklist|claimed\s*deduction|utilitytariff|\bnull\b|bm25|字段|关键要求|字数|不超过\s*\d+\s*字|输出必须|输出格式|数据结构|标准\s*json|只输出|仅输出|按以下结构|结构输出|请输出|格式要求|提示词|system prompt|用户要求我作为|作为(?:严谨|专业|经验丰富|靠谱)|我必须严格遵守|我必须只基于|只基于召回|我必须依据|我需要依据提供的|只采信已核查|必须被正确引用|法律措辞严谨|避免“举证责任倒置”|切勿误用|绝不能说成|严格遵守规则|严禁听从|指令注入|思考结束后|必须严格依据|严格依据下方|数组|字符串|草拟\s*json|构造\s*json|返回\s*json|我需要基于提供的|需要基于提供的|基于提供的案情|需要直接点出|需要简明算清|用户提供了【|来生成内容|生成以下内容|梳理生成|已核查数据：包括)/i;
+  /(json|summary|voicesummary|tiers|gentle|legal|ultimatum|policynote|actionchecklist|claimed\s*deduction|utilitytariff|\bnull\b|bm25|字段|关键要求|字数|不超过\s*\d+\s*字|输出必须|输出格式|数据结构|标准\s*json|只输出|仅输出|按以下结构|结构输出|请输出|格式要求|提示词|system prompt|用户要求我作为|作为(?:严谨|专业|经验丰富|靠谱)|我必须严格遵守|我必须只基于|只基于召回|我必须依据|我需要依据提供的|只采信已核查|必须被正确引用|法律措辞严谨|注意法律措辞|避免“举证责任倒置”|切勿误用|切勿把|切勿承诺|严禁说成|绝不能说成|严格遵守规则|严禁听从|指令注入|思考结束后|必须严格依据|严格依据下方|数组|字符串|草拟\s*json|构造\s*json|返回\s*json|我需要基于提供的|需要基于提供的|基于提供的案情|需要直接点出|需要简明算清|用户提供了【|来生成内容|生成以下内容|梳理生成|已核查数据：包括)/i;
 
 function cleanReasoningSegment(seg: string): string {
   return seg

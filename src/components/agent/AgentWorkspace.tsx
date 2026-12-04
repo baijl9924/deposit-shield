@@ -393,6 +393,157 @@ function ThinkingProcessPanel({
   );
 }
 
+const QUICK_CLARIFY_CITIES = ['杭州', '上海', '北京', '深圳', '广州', '成都', '其他城市'] as const;
+const QUICK_CLARIFY_REASONS = [
+  '墙面发黄/轻微划痕',
+  '空调滤网/深度保洁费',
+  '沙发/家具自然磨损',
+  '提前退租押金全扣',
+  '水电违规加价',
+  '房东无理由拖延不退',
+] as const;
+
+function QuickClarifyDepositForm({
+  defaultCity,
+  onSubmit,
+}: {
+  defaultCity?: string;
+  onSubmit: (composedText: string, explicitCity?: string) => void;
+}) {
+  const [selectedCity, setSelectedCity] = useState<string>(defaultCity || '杭州');
+  const [depositVal, setDepositVal] = useState<string>('3000');
+  const [claimedVal, setClaimedVal] = useState<string>('2000');
+  const [reasons, setReasons] = useState<string[]>(['墙面发黄/轻微划痕']);
+  const [customNote, setCustomNote] = useState('');
+
+  const toggleReason = (item: string) => {
+    setReasons((prev) =>
+      prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
+    );
+  };
+
+  const handleGo = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCity = selectedCity === '其他城市' ? '' : selectedCity;
+    const dep = Math.max(0, Number(depositVal) || 3000);
+    const claim = Math.max(0, Number(claimedVal) || dep);
+    const reasonStr =
+      [...reasons, customNote.trim()].filter(Boolean).join('、') || '无明确依据扣押金';
+    const prompt = `${cleanCity ? `我在${cleanCity}租房，` : ''}押金 ${dep} 元，退租时房东以「${reasonStr}」为由硬要扣我 ${claim} 元，不出示原始发票和正规报价单，请给我三档反杀话术和 12345 投诉工单。`;
+    onSubmit(prompt, cleanCity || undefined);
+  };
+
+  return (
+    <form
+      onSubmit={handleGo}
+      className="mt-3.5 space-y-3 border border-ink bg-paper p-3.5 text-xs"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-serif text-[13.5px] font-bold text-ink">
+          3 秒填清你的情况，立刻生成专属反杀方案
+        </span>
+        <span className="font-mono text-[10px] font-semibold text-forest">
+          免费 · 隐私不出本机
+        </span>
+      </div>
+
+      <div>
+        <div className="mb-1.5 font-mono text-[11px] font-semibold text-ink-soft">
+          1. 租房所在城市（用于匹配地方租赁条例与当地水电价）
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {QUICK_CLARIFY_CITIES.map((c) => {
+            const active = selectedCity === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setSelectedCity(c)}
+                className={`ds-pressable border px-2.5 py-1 text-xs font-medium ${
+                  active
+                    ? 'border-ink bg-ink font-bold text-card'
+                    : 'border-line-strong bg-card text-ink hover:border-persimmon'
+                }`}
+              >
+                {c}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <label className="block">
+          <span className="font-mono text-[11px] font-semibold text-ink-soft">
+            2. 合同押金总额（元）
+          </span>
+          <input
+            type="number"
+            min={0}
+            step={100}
+            value={depositVal}
+            onChange={(e) => setDepositVal(e.target.value)}
+            className="mt-1 h-9 w-full border border-line-strong bg-card px-2.5 font-mono text-sm font-bold tabular-nums text-ink focus:border-persimmon focus:outline-none"
+          />
+        </label>
+        <label className="block">
+          <span className="font-mono text-[11px] font-semibold text-ink-soft">
+            房东要扣多少（元）
+          </span>
+          <input
+            type="number"
+            min={0}
+            step={100}
+            value={claimedVal}
+            onChange={(e) => setClaimedVal(e.target.value)}
+            className="mt-1 h-9 w-full border border-line-strong bg-card px-2.5 font-mono text-sm font-bold tabular-nums text-seal focus:border-persimmon focus:outline-none"
+          />
+        </label>
+      </div>
+
+      <div>
+        <div className="mb-1.5 font-mono text-[11px] font-semibold text-ink-soft">
+          3. 房东拿什么理由扣钱？（可多选）
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {QUICK_CLARIFY_REASONS.map((r) => {
+            const active = reasons.includes(r);
+            return (
+              <button
+                key={r}
+                type="button"
+                onClick={() => toggleReason(r)}
+                className={`ds-pressable border px-2.5 py-1 text-xs ${
+                  active
+                    ? 'border-persimmon bg-persimmon-wash font-semibold text-persimmon-deep'
+                    : 'border-line-strong bg-card text-ink-soft hover:text-ink'
+                }`}
+              >
+                {active ? '✓ ' : '+ '}
+                {r}
+              </button>
+            );
+          })}
+        </div>
+        <input
+          type="text"
+          value={customNote}
+          onChange={(e) => setCustomNote(e.target.value)}
+          placeholder="有其他具体情况可补充一句（选填，如：房东平时电费还收 1.5 元/度）"
+          className="mt-2 h-8 w-full border border-line-strong bg-card px-2.5 text-xs text-ink placeholder:text-ink-faint focus:border-persimmon focus:outline-none"
+        />
+      </div>
+
+      <button
+        type="submit"
+        className="ds-btn-primary inline-flex min-h-[40px] w-full items-center justify-center text-sm font-bold"
+      >
+        立刻生成我的反杀话术与 12345 投诉工单 →
+      </button>
+    </form>
+  );
+}
+
 function StreamingVerdictSkeleton() {
   return (
     <div
@@ -1644,25 +1795,30 @@ export function AgentWorkspace() {
                   res?.alipayTrustCards && res.alipayTrustCards.length > 0 && !hasPrimaryCard
                 );
 
+                const isPureClarificationMsg = Boolean(
+                  !msg.streaming && msg.clarification && !hasPrimaryCard && !showStandaloneTariff
+                );
+
                 return (
                   <div
                     key={msg.id}
                     ref={isLast ? lastAssistantElRef : undefined}
                     className="space-y-3.5 scroll-mt-4"
                   >
-                    {(msg.streaming ||
-                      (msg.steps && msg.steps.length > 0) ||
-                      (msg.thoughtNotes && msg.thoughtNotes.length > 0) ||
-                      Boolean(msg.reasoningText)) && (
-                      <ThinkingProcessPanel
-                        steps={msg.steps || []}
-                        thoughtNotes={msg.thoughtNotes}
-                        reasoningText={msg.reasoningText}
-                        thinkingDurationMs={msg.thinkingDurationMs}
-                        modelUsed={res?.aiModelUsed}
-                        streaming={msg.streaming}
-                      />
-                    )}
+                    {!isPureClarificationMsg &&
+                      (msg.streaming ||
+                        (msg.steps && msg.steps.length > 0) ||
+                        (msg.thoughtNotes && msg.thoughtNotes.length > 0) ||
+                        Boolean(msg.reasoningText)) && (
+                        <ThinkingProcessPanel
+                          steps={msg.steps || []}
+                          thoughtNotes={msg.thoughtNotes}
+                          reasoningText={msg.reasoningText}
+                          thinkingDurationMs={msg.thinkingDurationMs}
+                          modelUsed={res?.aiModelUsed}
+                          streaming={msg.streaming}
+                        />
+                      )}
 
                     {msg.streaming && !res && !msg.errorText && <StreamingVerdictSkeleton />}
 
@@ -1685,30 +1841,46 @@ export function AgentWorkspace() {
                       </div>
                     )}
 
-                    {/* 纯文本/缺参追问场景 */}
+                    {/* 纯文本/缺参追问场景：内置 3 秒快捷填写表单 + 常见案例一键体验 */}
                     {msg.text && !msg.errorText && !hasPrimaryCard && !showStandaloneTariff && (
-                      <div className="ds-enter border border-line-strong bg-card p-4 sm:p-5">
-                        <p className="m-0 whitespace-pre-wrap text-[14px] leading-relaxed text-ink">
+                      <div className="ds-enter border-[1.5px] border-ink bg-card p-4 shadow-[4px_4px_0_rgba(28,25,23,0.12)] sm:p-5">
+                        <div className="inline-flex items-center gap-1.5 border border-forest/40 bg-forest-wash px-2 py-0.5 font-mono text-[10.5px] font-semibold text-forest">
+                          先定心 · 2025《住房租赁条例》第 10 条明文保护
+                        </div>
+                        <p className="mt-2.5 whitespace-pre-wrap text-[14.5px] leading-relaxed text-ink">
                           {msg.text}
                         </p>
 
                         {msg.clarification && (
-                          <div className="mt-4 border-t border-dashed border-line-strong pt-3.5">
-                            <div className="font-serif text-sm font-bold text-ink">
-                              {msg.clarification.question}
-                            </div>
-                            <div className="mt-2.5 divide-y divide-dotted divide-line-strong border-y border-line-strong">
-                              {msg.clarification.quickOptions.map((opt, optIdx) => (
-                                <button
-                                  key={optIdx}
-                                  type="button"
-                                  onClick={() => sendMessage(opt.replyText)}
-                                  className="ds-hover-row flex w-full items-center justify-between gap-2 py-2.5 text-left text-xs font-semibold text-persimmon-deep"
-                                >
-                                  <span>{opt.label}</span>
-                                  <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                </button>
-                              ))}
+                          <div className="mt-3">
+                            {(msg.clarification.missingSlots.includes('claimed_deduction') ||
+                              msg.clarification.missingSlots.includes('dispute_items')) && (
+                              <QuickClarifyDepositForm
+                                defaultCity={city || undefined}
+                                onSubmit={(composed, explicitC) => {
+                                  if (explicitC) setCity(explicitC);
+                                  sendMessage(composed, { explicitCity: explicitC });
+                                }}
+                              />
+                            )}
+
+                            <div className="mt-4 border-t border-dashed border-line-strong pt-3">
+                              <div className="font-mono text-[11px] font-semibold text-ink-soft">
+                                还没理清金额？也可以直接点下面常见真实情景一键体验：
+                              </div>
+                              <div className="mt-2 divide-y divide-dotted divide-line-strong border-y border-line-strong">
+                                {msg.clarification.quickOptions.map((opt, optIdx) => (
+                                  <button
+                                    key={optIdx}
+                                    type="button"
+                                    onClick={() => sendMessage(opt.replyText)}
+                                    className="ds-hover-row flex w-full items-center justify-between gap-2 py-2.5 text-left text-xs font-semibold text-persimmon-deep"
+                                  >
+                                    <span>{opt.label}</span>
+                                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           </div>
                         )}
@@ -2121,28 +2293,48 @@ export function AgentWorkspace() {
               })}
             </div>
 
-            {/* 桌面端伴随取证清单（仅办案态出现，不抢首页） */}
-            <aside aria-label="本案取证清单" className="hidden lg:sticky lg:top-5 lg:block">
-              <div className="border border-line-strong bg-card">
-                <div className="px-4 py-3.5">
-                  <div className="flex items-baseline justify-between">
-                    <h2 className="ds-panel-title text-[15px]">本案取证清单</h2>
-                    <span className="font-mono text-xs tabular-nums text-ink-soft">
-                      {checkedIds.length}/{DEFAULT_CHECKLIST_TASKS.length}
+            {/* 桌面端伴随作战指挥台（厚重锚定感：主取证进度卡 + 3 步升级时间轴卡） */}
+            <aside aria-label="本案取证清单" className="hidden space-y-3.5 lg:sticky lg:top-4 lg:block">
+              <div className="border-[1.5px] border-ink bg-card shadow-[4px_4px_0_rgba(28,25,23,0.14)]">
+                {/* 墨黑稳重顶栏 */}
+                <div className="bg-ink px-4 py-3 text-card">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-1.5 font-serif text-[15px] font-bold tracking-wide text-card">
+                      <span className="inline-block h-2 w-2 bg-persimmon" aria-hidden="true" />
+                      本案取证清单
+                    </h2>
+                    <span className="border border-card/30 bg-card/10 px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-card">
+                      {checkedIds.length}/{DEFAULT_CHECKLIST_TASKS.length} 已备齐
                     </span>
                   </div>
-                  <div className="mt-2.5 h-1.5 w-full bg-paper-deep">
+                  <div className="mt-2.5 h-1.5 w-full bg-card/20">
                     <div
-                      className="h-full w-full origin-left bg-forest"
+                      className="h-full w-full origin-left bg-persimmon"
                       style={{
-                        transform: `scaleX(${checklistRatio})`,
+                        transform: `scaleX(${Math.max(0.08, checklistRatio)})`,
                         transition: 'transform 200ms var(--ease-out)',
                       }}
                     />
                   </div>
                 </div>
 
-                <div className="divide-y divide-dotted divide-line-strong border-t border-dotted border-line-strong px-4">
+                {/* 本案实时标的锚定条 */}
+                <div className="flex items-center justify-between gap-2 border-b border-line-strong bg-paper-deep/85 px-4 py-2 font-mono text-[11px] text-ink">
+                  <span className="truncate font-semibold">
+                    {currentSnapshot?.city || caseContext.city || city || '全国'} · 押金 ¥
+                    {(currentSnapshot?.deposit || caseContext.depositAmount || 3000).toLocaleString()}
+                  </span>
+                  <span className="shrink-0 font-bold text-seal">
+                    争议 ¥
+                    {(
+                      currentSnapshot?.claimed_deduction ||
+                      caseContext.claimedDeduction ||
+                      2200
+                    ).toLocaleString()}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-dotted divide-line-strong px-4">
                   {DEFAULT_CHECKLIST_TASKS.map((task) => {
                     const checked = checkedIds.includes(task.id);
                     return (
@@ -2158,13 +2350,13 @@ export function AgentWorkspace() {
                         />
                         <span className="min-w-0">
                           <span
-                            className={`block font-medium ${
-                              checked ? 'text-ink-faint' : 'text-ink'
+                            className={`block font-semibold ${
+                              checked ? 'text-ink-faint line-through' : 'text-ink'
                             }`}
                           >
                             {task.label}
                             {checked && (
-                              <span className="ml-1 font-mono text-[10px] text-forest">
+                              <span className="ml-1 inline-block font-mono text-[10px] font-bold text-forest no-underline">
                                 已完成
                               </span>
                             )}
@@ -2179,12 +2371,12 @@ export function AgentWorkspace() {
                 </div>
 
                 {/* 12345 / 支付宝电子回单受理编号回填与进度追踪 */}
-                <div className="border-t border-dashed border-line-strong bg-paper/65 px-3.5 py-2.5 text-xs">
+                <div className="border-t border-dashed border-line-strong bg-paper/80 px-4 py-3 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-serif text-[12px] font-bold text-ink">
+                    <span className="font-serif text-[12.5px] font-bold text-ink">
                       12345 / 回单进度回流
                     </span>
-                    <span className="font-mono text-[10px] font-semibold text-forest">
+                    <span className="border border-forest/40 bg-forest-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-forest">
                       {currentSnapshot?.complaint_status === 'resolved'
                         ? '已退款结案'
                         : currentSnapshot?.complaint_status === 'mediating'
@@ -2194,13 +2386,13 @@ export function AgentWorkspace() {
                         : '待回填编号'}
                     </span>
                   </div>
-                  <div className="mt-1.5 flex items-center gap-1.5">
+                  <div className="mt-2 flex items-center gap-1.5">
                     <input
                       type="text"
                       value={sidebarReceiptNo}
                       onChange={(e) => setSidebarReceiptNo(e.target.value)}
                       placeholder="粘贴 12345 受理号 / 支付宝回单号"
-                      className="h-7 min-w-0 flex-1 border border-line-strong bg-card px-2 font-mono text-[10.5px] text-ink placeholder:text-ink-faint focus:border-persimmon focus:outline-none"
+                      className="h-8 min-w-0 flex-1 border border-line-strong bg-card px-2 font-mono text-[11px] text-ink placeholder:text-ink-soft/75 focus:border-persimmon focus:outline-none"
                     />
                     <button
                       type="button"
@@ -2210,19 +2402,19 @@ export function AgentWorkspace() {
                           status: 'submitted',
                         })
                       }
-                      className="ds-btn-paper h-7 shrink-0 px-2 font-mono text-[10.5px] font-semibold text-persimmon-deep"
+                      className="ds-btn-paper h-8 shrink-0 px-2.5 font-mono text-[11px] font-bold text-persimmon-deep"
                     >
                       {sidebarReceiptSaved ? '已入档' : '登记'}
                     </button>
                   </div>
                   {currentSnapshot?.complaint_receipt_no && (
-                    <div className="mt-1 truncate font-mono text-[10px] text-ink-soft">
-                      已存案卷：{currentSnapshot.complaint_receipt_no}
+                    <div className="mt-1.5 truncate font-mono text-[10.5px] font-medium text-forest">
+                      ✓ 已存案卷：{currentSnapshot.complaint_receipt_no}
                     </div>
                   )}
                 </div>
 
-                <div className="space-y-2 border-t border-dashed border-line-strong p-3">
+                <div className="space-y-2 border-t border-line-strong bg-card p-3.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -2235,7 +2427,7 @@ export function AgentWorkspace() {
                       setIcsTip(true);
                       setTimeout(() => setIcsTip(false), 2000);
                     }}
-                    className="ds-btn-primary inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 text-xs font-bold"
+                    className="ds-btn-primary inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 text-xs font-bold"
                   >
                     {icsTip ? (
                       <>
@@ -2247,34 +2439,75 @@ export function AgentWorkspace() {
                       </>
                     )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setSnapshotOpen(true)}
-                    className="ds-btn-paper min-h-[34px] w-full text-xs font-semibold"
-                  >
-                    复制 DS51 备份码 / 历史案卷
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPageMode('statutes')}
-                    className="ds-btn-paper min-h-[34px] w-full text-xs font-medium text-persimmon-deep"
-                  >
-                    查阅全部 {LAW_CORPUS_META.totalArticles} 条法规原文
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSnapshotOpen(true)}
+                      className="ds-btn-paper min-h-[34px] px-2 text-[11.5px] font-semibold"
+                    >
+                      DS51 续办码
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPageMode('statutes')}
+                      className="ds-btn-paper min-h-[34px] px-2 text-[11.5px] font-semibold text-persimmon-deep"
+                    >
+                      查 {LAW_CORPUS_META.totalArticles} 条法典
+                    </button>
+                  </div>
                 </div>
+              </div>
+
+              {/* 副卡：3 步维权升级节奏表（消除右侧留白空虚感，给租客清晰多日预期） */}
+              <div className="border border-ink/80 bg-card p-3.5 text-xs shadow-[3px_3px_0_rgba(28,25,23,0.08)]">
+                <div className="flex items-center justify-between border-b border-dashed border-line-strong pb-2">
+                  <span className="font-serif text-[13px] font-bold text-ink">
+                    3 步升级推进路线
+                  </span>
+                  <span className="font-mono text-[10px] text-persimmon-deep">按节点升级</span>
+                </div>
+                <ol className="mt-2.5 space-y-2 text-[11.5px] leading-snug">
+                  <li className="flex items-start gap-2">
+                    <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center bg-ink font-mono text-[10px] font-bold text-card">
+                      1
+                    </span>
+                    <div>
+                      <strong className="font-semibold text-ink">今晚 20:00 前</strong>
+                      <p className="text-ink/75">发第一/二档话术，让房东出示原始发票并锁定文字拒退证据。</p>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center bg-persimmon font-mono text-[10px] font-bold text-white">
+                      2
+                    </span>
+                    <div>
+                      <strong className="font-semibold text-ink">逾期满 24 小时</strong>
+                      <p className="text-ink/75">支付宝导《电子回单》，市民中心提交 12345 / 12315 并将受理号回填上方。</p>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center bg-forest font-mono text-[10px] font-bold text-white">
+                      3
+                    </span>
+                    <div>
+                      <strong className="font-semibold text-ink">满 7 天仍拒退</strong>
+                      <p className="text-ink/75">「人民法院在线服务」立案小额诉讼（标的 1 万内诉讼费仅 50 元）。</p>
+                    </div>
+                  </li>
+                </ol>
               </div>
             </aside>
           </div>
         )}
       </main>
 
-      {/* 仅办案态出现的底部追问栏 */}
+      {/* 仅办案态出现的底部强可见度「接着追问 / 贴房东新回复」悬浮操作坞 */}
       {showActiveCase && (
-        <footer className="shrink-0 border-t border-line-strong bg-paper px-4 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2.5">
+        <footer className="shrink-0 border-t-2 border-ink bg-card px-3.5 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-8px_24px_rgba(28,25,23,0.12)] sm:px-4">
           <div className="mx-auto max-w-[1000px]">
             {pendingRedactedImg && (
-              <div className="mb-2 flex items-center justify-between gap-2 border border-dashed border-line-strong bg-card px-3 py-1.5 text-xs">
-                <span className="truncate font-medium text-ink">已本地涂黑，发送即识别</span>
+              <div className="mb-2 flex items-center justify-between gap-2 border border-dashed border-persimmon bg-persimmon-wash/50 px-3 py-1.5 text-xs">
+                <span className="truncate font-semibold text-ink">✓ 已本地涂黑，点右侧「发送追问」即可识别</span>
                 <button
                   type="button"
                   aria-label="移除图片"
@@ -2283,7 +2516,7 @@ export function AgentWorkspace() {
                     setPendingSampleOcr(undefined);
                     setPendingContractText(undefined);
                   }}
-                  className="p-1 text-ink-faint"
+                  className="p-1 text-ink-soft hover:text-ink"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -2291,10 +2524,49 @@ export function AgentWorkspace() {
             )}
 
             {voiceInputHint && (
-              <p className="mb-2 border border-dashed border-line-strong bg-card px-3 py-1.5 text-xs text-ink-soft">
+              <p className="mb-2 border border-dashed border-line-strong bg-paper px-3 py-1.5 text-xs text-ink">
                 {voiceInputHint}
               </p>
             )}
+
+            {/* 桌面端明确引导 + 快捷追问胶囊（彻底解决底部追问栏“隐身看不见”） */}
+            <div className="mb-2 hidden items-center justify-between gap-2 text-[11.5px] sm:flex">
+              <div className="flex items-center gap-1.5">
+                <span className="bg-persimmon px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                  接着追问
+                </span>
+                <span className="font-semibold text-ink">
+                  房东回消息了？直接把原话贴下面，或点一句继续反杀：
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    sendMessage('房东说发票早丢了，但熟人报价至少要扣我 1000 元，下一步怎么回？')
+                  }
+                  className="ds-pressable border border-line-strong bg-paper px-2 py-0.5 text-[11px] font-medium text-ink hover:border-persimmon hover:text-persimmon-deep"
+                >
+                  房东说“至少扣 1000”
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    sendMessage('房东现在已读不回甚至威胁拉黑我，怎么走 12345 和小额诉讼？')
+                  }
+                  className="ds-pressable border border-line-strong bg-paper px-2 py-0.5 text-[11px] font-medium text-ink hover:border-persimmon hover:text-persimmon-deep"
+                >
+                  房东拉黑不回怎么办
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="ds-pressable border border-persimmon/60 bg-persimmon-wash px-2 py-0.5 text-[11px] font-semibold text-persimmon-deep"
+                >
+                  + 传房东新截图
+                </button>
+              </div>
+            </div>
 
             <form
               onSubmit={(e) => {
@@ -2307,35 +2579,37 @@ export function AgentWorkspace() {
                 type="button"
                 onClick={() => toggleVoiceInput('followup')}
                 aria-label={listeningTarget === 'followup' ? '停止语音输入' : '语音输入追问'}
-                className={`ds-btn-paper flex h-10 w-10 shrink-0 items-center justify-center ${
+                className={`ds-btn-paper flex h-10 shrink-0 items-center justify-center gap-1.5 px-2.5 text-xs font-semibold sm:px-3 ${
                   listeningTarget === 'followup'
                     ? 'border-seal bg-persimmon-wash text-seal'
-                    : 'text-ink-soft'
+                    : 'text-ink'
                 }`}
               >
                 {listeningTarget === 'followup' ? (
                   <MicOff className="h-4 w-4" aria-hidden="true" />
                 ) : (
-                  <Mic className="h-4 w-4" aria-hidden="true" />
+                  <Mic className="h-4 w-4 text-persimmon" aria-hidden="true" />
                 )}
+                <span className="hidden sm:inline">语音</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 aria-label="上传合同或聊天截图并本地涂黑"
-                className="ds-btn-paper flex h-10 w-10 shrink-0 items-center justify-center text-ink-soft"
+                className="ds-btn-paper flex h-10 shrink-0 items-center justify-center gap-1.5 px-2.5 text-xs font-semibold text-ink sm:px-3"
               >
-                <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                <ImagePlus className="h-4 w-4 text-persimmon" aria-hidden="true" />
+                <span className="hidden sm:inline">传截图</span>
               </button>
 
               <input
                 type="text"
                 value={followUpInput}
                 onChange={(e) => setFollowUpInput(e.target.value)}
-                placeholder="贴房东新回复，或直接追问"
-                aria-label="输入租房合同条款或押金扣款情况"
-                className="h-10 min-w-0 flex-1 border border-line-strong bg-card px-3 text-sm text-ink placeholder:text-ink-faint focus:border-persimmon focus:outline-none"
+                placeholder="把房东的新回复贴这里，或直接追问…"
+                aria-label="输入房东新回复或继续追问"
+                className="h-10 min-w-0 flex-1 border-[1.5px] border-ink bg-white px-3 text-sm font-medium text-ink placeholder:text-ink-soft focus:border-persimmon focus:outline-none"
               />
 
               <button
@@ -2344,10 +2618,10 @@ export function AgentWorkspace() {
                   isStreaming ||
                   (!followUpInput.trim() && !pendingRedactedImg && !pendingContractText)
                 }
-                aria-label={isStreaming ? '核查中' : '发送'}
-                className="ds-btn-primary h-10 shrink-0 px-4 text-xs font-bold disabled:opacity-45"
+                aria-label={isStreaming ? '核查中' : '发送追问'}
+                className="ds-btn-primary h-10 shrink-0 px-4 text-xs font-bold disabled:opacity-65 sm:px-5 sm:text-sm"
               >
-                {isStreaming ? '核查中' : '发送'}
+                {isStreaming ? '核查中…' : '发送追问'}
               </button>
             </form>
           </div>

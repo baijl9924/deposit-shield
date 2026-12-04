@@ -33,27 +33,44 @@ export function RiskAuditCard({
   onOpenShareCard,
 }: RiskAuditCardProps) {
   const hasEvidenceOrRoleplay = alipayTrustCards.length > 0 || Boolean(roleplayResult);
-  const tabs = useMemo<Array<{ key: AuditTabKey; label: string }>>(() => {
-    const base: Array<{ key: AuditTabKey; label: string }> = [
-      { key: 'clauses', label: bundle.imageUrl ? '红框看坑' : '条款排雷' },
-      { key: 'landlord', label: '水电与房东' },
-      { key: 'addendum', label: '补充协议' },
+  const tabs = useMemo<Array<{ key: AuditTabKey; step: string; label: string; hint: string }>>(() => {
+    const base: Array<{ key: AuditTabKey; step: string; label: string; hint: string }> = [
+      {
+        key: 'clauses',
+        step: '01',
+        label: bundle.imageUrl ? '红框看坑' : '条款排雷',
+        hint: `${bundle.annotations.length}处风险`,
+      },
+      {
+        key: 'landlord',
+        step: '02',
+        label: '水电与房东',
+        hint: bundle.utilityTariff?.isOvercharged ? '加价预警' : '背景核查',
+      },
+      {
+        key: 'addendum',
+        step: '03',
+        label: '补充协议',
+        hint: `补${bundle.missingClauses.length}项保护`,
+      },
     ];
     if (hasEvidenceOrRoleplay) {
-      base.push({ key: 'evidence', label: '取证与演练' });
+      base.push({ key: 'evidence', step: '04', label: '取证与演练', hint: '回单+陪练' });
     }
     return base;
-  }, [bundle.imageUrl, hasEvidenceOrRoleplay]);
+  }, [
+    bundle.imageUrl,
+    bundle.annotations.length,
+    bundle.missingClauses.length,
+    bundle.utilityTariff?.isOvercharged,
+    hasEvidenceOrRoleplay,
+  ]);
 
   const [activeTab, setActiveTab] = useState<AuditTabKey>('clauses');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [alipayTip, setAlipayTip] = useState<string | null>(null);
   const [checkedCompliance, setCheckedCompliance] = useState<Record<number, boolean>>({});
 
-  const activeIdx = Math.max(
-    0,
-    tabs.findIndex((t) => t.key === activeTab)
-  );
   const highCount = bundle.annotations.filter((a) => a.severity === 'high').length;
   const isHighAlert = bundle.enterpriseRisk?.riskLevel === 'high' || highCount >= 2;
 
@@ -237,20 +254,14 @@ export function RiskAuditCard({
         )}
       </div>
 
-      {/* 柿红下划线分区标签 */}
+      {/* 高对比 4 大核查分区导航 */}
       <div
         role="tablist"
         aria-label="合同核查分区"
-        className="relative flex border-y border-line-strong bg-paper-deep/60"
+        className={`grid grid-cols-2 gap-1.5 border-y-[1.5px] border-ink bg-paper-deep p-2 ${
+          tabs.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+        }`}
       >
-        <div
-          aria-hidden="true"
-          className="ds-tab-bar pointer-events-none absolute bottom-0 left-0 h-[2px] bg-persimmon"
-          style={{
-            width: `${100 / tabs.length}%`,
-            transform: `translateX(${activeIdx * 100}%)`,
-          }}
-        />
         {tabs.map((tab) => {
           const selected = tab.key === activeTab;
           return (
@@ -260,11 +271,29 @@ export function RiskAuditCard({
               role="tab"
               aria-selected={selected}
               onClick={() => setActiveTab(tab.key)}
-              className={`min-h-[42px] flex-1 px-2 text-xs font-medium transition-colors ${
-                selected ? 'bg-card font-bold text-ink' : 'text-ink-soft'
+              className={`ds-pressable flex min-h-[46px] flex-col items-start justify-center border px-2.5 py-1.5 text-left transition-colors ${
+                selected
+                  ? 'border-ink bg-ink text-card shadow-[2px_2px_0_#E05A2B]'
+                  : 'border-line-strong bg-card text-ink hover:border-persimmon'
               }`}
             >
-              {tab.label}
+              <span className="flex w-full items-center justify-between gap-1">
+                <span
+                  className={`font-mono text-[10px] font-bold ${
+                    selected ? 'text-persimmon' : 'text-persimmon-deep'
+                  }`}
+                >
+                  {tab.step}
+                </span>
+                <span
+                  className={`truncate font-mono text-[10px] ${
+                    selected ? 'text-card/80' : 'text-ink-soft'
+                  }`}
+                >
+                  {tab.hint}
+                </span>
+              </span>
+              <span className="mt-0.5 text-[12.5px] font-bold leading-tight">{tab.label}</span>
             </button>
           );
         })}
@@ -314,6 +343,34 @@ export function RiskAuditCard({
                 ))}
               </div>
             )}
+
+            {/* 下一步串联导流条：防止漏看水电背景核查、手写补充协议与取证演练 */}
+            <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-dotted border-line-strong pt-3 text-[11.5px]">
+              <span className="font-mono font-semibold text-ink-soft">看完红框，下一步：</span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('landlord')}
+                className="ds-pressable border border-line-strong bg-paper px-2.5 py-1 font-medium text-ink hover:border-persimmon hover:text-persimmon-deep"
+              >
+                02 查水电与房东背景 →
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('addendum')}
+                className="ds-pressable border border-persimmon/60 bg-persimmon-wash px-2.5 py-1 font-semibold text-persimmon-deep"
+              >
+                03 复制《补充协议》 →
+              </button>
+              {hasEvidenceOrRoleplay && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('evidence')}
+                  className="ds-pressable border border-line-strong bg-paper px-2.5 py-1 font-medium text-ink hover:border-persimmon hover:text-persimmon-deep"
+                >
+                  04 取证与模拟砍价 →
+                </button>
+              )}
+            </div>
           </div>
         )}
 

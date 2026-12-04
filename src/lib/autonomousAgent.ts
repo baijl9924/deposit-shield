@@ -762,11 +762,20 @@ export async function runAutonomousDepositAgent(
     return { title: card.title, requiresUserConfirmation: true, freeService: true };
   };
 
+  const SLOT_LABELS_ZH: Record<string, string> = {
+    city: '所在城市',
+    claimed_deduction: '房东扣款金额',
+    dispute_items: '具体扣款理由',
+    contract_text: '合同条款内容',
+    intent: '具体租房场景',
+  };
+
   const execClarify = async (args: ClarificationPrompt) => {
     const t0 = Date.now();
+    const zhSlots = args.missingSlots.map((s) => SLOT_LABELS_ZH[s] || s);
     const step: ToolTraceStep = {
       tool: 'request_clarification',
-      label: '检测到缺失关键信息，正在生成聚焦追问与快捷选项…',
+      label: '需要补充几项关键事实，才能按当地法规精准定损…',
       status: 'running',
     };
     emitStart(step);
@@ -778,15 +787,15 @@ export async function runAutonomousDepositAgent(
     input.onClarification?.(clarification);
     emitNote({
       phase: 'parse',
-      title: '识别关键信息缺口，先澄清再给精准方案',
-      detail: `当前缺少 ${args.missingSlots.join(' / ') || '关键事实'}，为了避免给出套话模板，先确认城市与具体扣款项后再联动地方条例与维修市价。`,
+      title: '先核对你的具体情况，再精准出话术和工单',
+      detail: `还差「${zhSlots.join('、') || '关键细节'}」，补齐后就能精准匹配当地条例、维修市价和 12345 投诉正文。`,
       durationMs: Date.now() - t0,
     });
     emitDone({
       ...step,
       status: 'done',
       durationMs: Date.now() - t0,
-      summary: `已追问缺失项：${args.missingSlots.join('、') || '关键细节'}`,
+      summary: `等待补充：${zhSlots.join('、') || '关键细节'}`,
     });
     return clarification;
   };
@@ -1112,7 +1121,10 @@ export async function runAutonomousDepositAgent(
       : clarification?.question || replyText);
 
   let finalReasoning = sanitizeReasoningText(reasoningText);
-  if (!finalReasoning && thoughtNotes.length > 0) {
+  const isPureClarification = Boolean(
+    clarification && !auditBundle && !counterBundle && !legalRag && !utilityTariff
+  );
+  if (!finalReasoning && !isPureClarification && thoughtNotes.length > 0) {
     finalReasoning = thoughtNotes
       .map((n) => `${n.title}：${n.detail.replace(/[。！!]+$/, '')}。`)
       .join('\n');
