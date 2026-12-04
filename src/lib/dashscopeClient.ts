@@ -1,5 +1,3 @@
-import { createOpenAI } from '@ai-sdk/openai';
-import { generateText } from 'ai';
 import { z } from 'zod';
 import { AuditBundle, CounterBundle, RoleplayContext, RoleplayResult, StatuteItem } from './types';
 
@@ -13,18 +11,25 @@ export interface QwenVisionResult {
 function getModelConfigs(preferFast = false) {
   const primaryKey = process.env.OPENAI_API_KEY;
   if (!primaryKey) return [];
+  const baseURL = process.env.OPENAI_BASE_URL || DEFAULT_DASHSCOPE_BASE;
   const primary = {
     apiKey: primaryKey,
-    baseURL: process.env.OPENAI_BASE_URL || DEFAULT_DASHSCOPE_BASE,
+    baseURL,
     model: process.env.PRIMARY_MODEL || 'qwen-plus-latest',
   };
+  const fastModelName = process.env.FAST_MODEL || 'qwen-flash';
   const fast = {
-    apiKey: process.env.FALLBACK_API_KEY || primaryKey,
-    baseURL:
-      process.env.FALLBACK_BASE_URL || process.env.OPENAI_BASE_URL || DEFAULT_DASHSCOPE_BASE,
-    model: process.env.FAST_MODEL || process.env.FALLBACK_MODEL || 'qwen-turbo-latest',
+    apiKey: primaryKey,
+    baseURL,
+    model: fastModelName,
   };
-  return preferFast ? [fast, primary] : [primary, fast];
+  const ordered = preferFast ? [fast, primary] : [primary, fast];
+  const seen = new Set<string>();
+  return ordered.filter((cfg) => {
+    if (seen.has(cfg.model)) return false;
+    seen.add(cfg.model);
+    return true;
+  });
 }
 
 function extractJsonObject(raw: string): unknown | null {
@@ -54,17 +59,31 @@ async function callQwenJson<T>(params: {
 
   for (const cfg of configs) {
     try {
-      const provider = createOpenAI({ apiKey: cfg.apiKey, baseURL: cfg.baseURL });
-      const result = await generateText({
-        model: provider(cfg.model),
-        system: params.system,
-        prompt: params.prompt,
-        temperature: 0.3,
-        maxTokens: params.maxTokens ?? 900,
-        abortSignal: AbortSignal.timeout(params.timeoutMs ?? 8000),
+      const res = await fetch(`${cfg.baseURL.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: cfg.model,
+          temperature: 0.25,
+          max_tokens: params.maxTokens ?? 750,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: params.system },
+            { role: 'user', content: params.prompt },
+          ],
+        }),
+        signal: AbortSignal.timeout(params.timeoutMs ?? 8000),
       });
 
-      const parsedRaw = extractJsonObject(result.text || '');
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const text = json.choices?.[0]?.message?.content || '';
+      const parsedRaw = extractJsonObject(text);
       if (!parsedRaw) continue;
       const checked = params.schema.safeParse(parsedRaw);
       if (checked.success) {
@@ -166,10 +185,10 @@ export async function enhanceCounterWithQwen(params: {
       reasonableRange: a.reasonableRange,
       legalRule: a.legalRule,
     })),
-    statutes: bundle.statutes.slice(0, 4).map((s) => ({
+    statutes: bundle.statutes.slice(0, 3).map((s) => ({
       law: `${s.lawName}${s.article}`,
       cityScope: s.cityScope || '全国',
-      fullText: s.fullText.slice(0, 360),
+      fullText: s.fullText.slice(0, 260),
     })),
     utilityTariff: bundle.utilityTariff
       ? {
@@ -203,8 +222,8 @@ ${factsJson}
   }
 }`,
     schema: CounterEnhanceSchema,
-    maxTokens: 1000,
-    timeoutMs: 7500,
+    maxTokens: 780,
+    timeoutMs: 8500,
     preferFast: true,
   });
 
@@ -269,8 +288,8 @@ ${factsJson}
   "voiceSummary": "不超过150字的30秒口播大白话提醒"
 }`,
     schema: AuditEnhanceSchema,
-    maxTokens: 520,
-    timeoutMs: 6500,
+    maxTokens: 380,
+    timeoutMs: 7500,
     preferFast: true,
   });
 
@@ -356,10 +375,10 @@ export async function generateLegalRagAnswerWithQwen(params: {
   if (!params.statutes || params.statutes.length === 0) return null;
 
   const statutesBlock = params.statutes
-    .slice(0, 5)
+    .slice(0, 4)
     .map(
       (s, i) =>
-        `[${i + 1}] ${s.lawName} ${s.article}（适用范围：${s.cityScope || '全国'}，${s.effectiveDate || '现行有效'}）\n原文：${s.fullText}`
+        `[${i + 1}] ${s.lawName} ${s.article}（适用范围：${s.cityScope || '全国'}，${s.effectiveDate || '现行有效'}）\n原文：${s.fullText.slice(0, 300)}`
     )
     .join('\n\n');
 
@@ -386,8 +405,8 @@ ${statutesBlock}
   ]
 }`,
     schema: LegalRagAnswerSchema,
-    maxTokens: 850,
-    timeoutMs: 7500,
+    maxTokens: 580,
+    timeoutMs: 8500,
     preferFast: true,
   });
 

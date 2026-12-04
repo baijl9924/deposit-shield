@@ -547,8 +547,7 @@ export async function runAutonomousDepositAgent(
       });
       if (aiRoleplay) {
         roleplayResult = aiRoleplay;
-        liveModelUsed =
-          process.env.FAST_MODEL || process.env.FALLBACK_MODEL || 'qwen-turbo-latest';
+        liveModelUsed = process.env.FAST_MODEL || 'qwen-flash';
       }
     }
 
@@ -779,7 +778,7 @@ export async function runAutonomousDepositAgent(
     try {
       const baseURL = process.env.OPENAI_BASE_URL || DEFAULT_DASHSCOPE_BASE;
       const modelName =
-        process.env.FAST_MODEL || process.env.FALLBACK_MODEL || process.env.PRIMARY_MODEL || 'qwen-turbo-latest';
+        process.env.FAST_MODEL || process.env.PRIMARY_MODEL || 'qwen-flash';
       const provider = createOpenAI({ apiKey, baseURL });
 
       const historyMessages = (input.history || []).slice(-6).map((m) => ({
@@ -790,6 +789,7 @@ export async function runAutonomousDepositAgent(
       const res = await generateText({
         model: provider(modelName),
         maxSteps: 4,
+        maxRetries: 0,
         temperature: 0.2,
         abortSignal: AbortSignal.timeout(12000),
         system: `你是「押金盾 V6.0」中国租房防坑与退租押金反杀自主智能体（内置 18 部国家与地方住房租赁法典共 511 条真实条文 BM25 RAG 检索库）。
