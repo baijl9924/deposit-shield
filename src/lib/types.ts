@@ -88,19 +88,29 @@ export type StatuteCategory =
   | '维修与居住安全'
   | '二房东与资金监管'
   | '水电加价罚则'
-  | '举证与小额诉讼';
+  | '举证与小额诉讼'
+  | '地方住房租赁条例';
 
 export interface StatuteItem {
   id: string;
+  lawId?: string;
   lawName: string;
+  shortName?: string;
   article: string;
+  articleNum?: number;
+  chapter?: string;
   category?: StatuteCategory;
+  cityScope?: string;
+  level?: string;
   effectiveDate?: string;
   sourceLabel?: string;
   summary: string;
   fullText: string;
   sourceUrl: string;
+  detailUrl?: string;
   tags: string[];
+  bm25Score?: number;
+  matchedTerms?: string[];
 }
 
 export interface MarketRepairAnchor {
@@ -268,6 +278,17 @@ export interface AlipayTrustCardData {
   cancelLabel: string;
 }
 
+export interface LegalRagResult {
+  query: string;
+  city?: string;
+  totalCorpusArticles: number;
+  totalCorpusLaws: number;
+  answer: string;
+  actionChecklist: string[];
+  statutes: StatuteItem[];
+  aiGrounded: boolean;
+}
+
 export interface AutonomousAgentResult {
   mode: 'autonomous';
   reply: string;
@@ -279,6 +300,7 @@ export interface AutonomousAgentResult {
   roleplayResult?: RoleplayResult;
   utilityTariff?: UtilityTariffResult;
   statutes?: StatuteItem[];
+  legalRag?: LegalRagResult;
   alipayTrustCards: AlipayTrustCardData[];
   clarification?: ClarificationPrompt;
   traces: ToolTraceStep[];

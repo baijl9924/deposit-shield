@@ -28,7 +28,7 @@ import {
   ToolTraceStep,
 } from '@/lib/types';
 import { SUPPORTED_CITIES } from '@/lib/tools/utilityTariff';
-import { ALL_STATUTES } from '@/lib/tools/statuteDiff';
+import { LAW_CORPUS_META } from '@/lib/rag/corpusMeta';
 import { ALL_REPAIR_ANCHORS } from '@/lib/tools/repairAnchor';
 import {
   SAMPLE_CONTRACT_OCR_LINES,
@@ -45,6 +45,7 @@ import {
 import { RiskAuditCard } from '@/components/a2ui/RiskAuditCard';
 import { CounterStrategyCard } from '@/components/a2ui/CounterStrategyCard';
 import { AlipayTrustCard } from '@/components/a2ui/AlipayTrustCard';
+import { LegalRagCard } from '@/components/a2ui/LegalRagCard';
 import { StatuteRegistryPanel } from '@/components/a2ui/StatuteRegistryPanel';
 import { CaseArchivePanel } from '@/components/a2ui/CaseArchivePanel';
 
@@ -664,7 +665,7 @@ export function AgentWorkspace() {
             >
               <BookOpen className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" />
               <span>法规库</span>
-              <span className="font-mono text-[10px] font-bold">{ALL_STATUTES.length}</span>
+              <span className="font-mono text-[10px] font-bold">{LAW_CORPUS_META.totalArticles}</span>
             </button>
 
             <label className="sr-only" htmlFor="cityCapsuleSelect">
@@ -721,12 +722,12 @@ export function AgentWorkspace() {
                   租房维权法规与维修市价底库
                 </h1>
                 <span className="font-mono text-[11px] text-ink-soft">
-                  {ALL_STATUTES.length} 条官方原文 · {ALL_REPAIR_ANCHORS.length} 类维修市价 ·{' '}
-                  {SUPPORTED_CITIES.length} 城水电标准
+                  {LAW_CORPUS_META.totalLaws} 部法典 {LAW_CORPUS_META.totalArticles} 条原文 ·{' '}
+                  {ALL_REPAIR_ANCHORS.length} 类维修市价 · {SUPPORTED_CITIES.length} 城水电标准
                 </span>
               </div>
               <p className="mt-1 text-xs text-ink-soft">
-                押金盾的每一条结论都锚定以下公开法规与市场均价，点开可逐条核验原文或直接引用起草话术。
+                全量条文切片自国家法律法规数据库同步开源库（含 2025 国务院 812 号令、民法典、最高法司法解释及京沪深广蓉汉郑西地方条例），AI 回答均实时 BM25 检索精读原文。
               </p>
             </div>
             <StatuteRegistryPanel
@@ -923,16 +924,30 @@ export function AgentWorkspace() {
                 <h2 className="ds-panel-title text-[16px]">
                   不知道怎么问？点一个真实场景，3 秒看完整方案
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCity('');
-                    sendMessage('房东乱扣我押金怎么办？', { explicitCity: '' });
-                  }}
-                  className="ds-pressable font-mono text-xs font-semibold text-persimmon-deep underline underline-offset-4"
-                >
-                  或者试试只说一句“房东乱扣押金怎么办”
-                </button>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCity('');
+                      sendMessage('房东乱扣我押金怎么办？', { explicitCity: '' });
+                    }}
+                    className="ds-pressable font-mono font-semibold text-persimmon-deep underline underline-offset-4"
+                  >
+                    试试“房东乱扣押金怎么办”
+                  </button>
+                  <span className="text-ink-faint" aria-hidden="true">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      sendMessage('租期还没到，房东把房子卖了，新买家让我下周必须搬走合法吗？')
+                    }
+                    className="ds-pressable font-mono font-semibold text-ink underline underline-offset-4 hover:text-persimmon-deep"
+                  >
+                    冷门法条实测：“房东卖房赶我走合法吗？”
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -1079,7 +1094,8 @@ export function AgentWorkspace() {
                   onClick={() => setPageMode('statutes')}
                   className="font-semibold text-ink underline underline-offset-4 hover:text-persimmon-deep"
                 >
-                  查全部 {ALL_STATUTES.length} 条法规原文与 {ALL_REPAIR_ANCHORS.length} 类市价
+                  查全部 {LAW_CORPUS_META.totalLaws} 部法典 {LAW_CORPUS_META.totalArticles} 条原文与{' '}
+                  {ALL_REPAIR_ANCHORS.length} 类市价
                 </button>
                 <span className="text-ink-faint">·</span>
                 <button
@@ -1126,7 +1142,9 @@ export function AgentWorkspace() {
                 }
 
                 const res = msg.result;
-                const hasPrimaryCard = Boolean(res?.auditBundle || res?.counterBundle);
+                const hasPrimaryCard = Boolean(
+                  res?.auditBundle || res?.counterBundle || res?.legalRag
+                );
                 const showStandaloneTariff = Boolean(res?.utilityTariff && !hasPrimaryCard);
                 const showStandaloneRoleplay = Boolean(res?.roleplayResult && !res?.auditBundle);
                 const showStandaloneTrustCards = Boolean(
@@ -1348,6 +1366,16 @@ export function AgentWorkspace() {
                       </article>
                     )}
 
+                    {res?.legalRag && (
+                      <LegalRagCard
+                        rag={res.legalRag}
+                        voiceSummary30s={res.voiceSummary30s}
+                        isSpeaking={speakingId === msg.id}
+                        onToggleVoice={() => toggleVoice(msg.id, res.voiceSummary30s)}
+                        onDraftMessage={(prompt) => sendMessage(prompt)}
+                      />
+                    )}
+
                     {res?.auditBundle && (
                       <RiskAuditCard
                         bundle={res.auditBundle}
@@ -1492,7 +1520,7 @@ export function AgentWorkspace() {
                     onClick={() => setPageMode('statutes')}
                     className="ds-btn-paper min-h-[34px] w-full text-xs font-medium text-persimmon-deep"
                   >
-                    查阅全部 {ALL_STATUTES.length} 条法规原文
+                    查阅全部 {LAW_CORPUS_META.totalArticles} 条法规原文
                   </button>
                 </div>
               </div>

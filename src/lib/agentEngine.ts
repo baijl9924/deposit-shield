@@ -247,21 +247,28 @@ export async function runDepositCounterPipeline(
 
   const traces: ToolTraceStep[] = [];
 
-  // 1) 动态抽取争议物品 + 市场维修价锚定 + 法规检索
+  // 1) 动态抽取争议物品 + 市场维修价锚定 + 511 条全量法典 BM25 检索
   const t1 = Date.now();
   const step1: ToolTraceStep = {
     tool: 'retrieve_housing_statute',
-    label: '正在拆解房东扣款项并检索 2025《住房租赁条例》与《民法典》…',
+    label: `正在拆解房东扣款项并在 18 部法典（511 条）中执行 BM25 法规检索…`,
     status: 'running',
   };
   hooks?.onStepStart?.(step1);
   const { extractedItems, anchors: marketRepairAnchors } = extractDynamicRepairAnchors(ctx);
-  const statutes = retrieveHousingStatute(ctx);
+  const statutes = retrieveHousingStatute(`${ctx} ${extractedItems.join(' ')}`, {
+    city: city || undefined,
+    topK: 5,
+  });
+  const topCitePreview = statutes
+    .slice(0, 2)
+    .map((s) => `${s.shortName || s.lawName}${s.article}`)
+    .join('、');
   const done1: ToolTraceStep = {
     ...step1,
     status: 'done',
     durationMs: Date.now() - t1,
-    summary: `锁定争议项【${extractedItems.join('、')}】，命中 ${statutes.length} 条官方核心法条`,
+    summary: `锁定争议项【${extractedItems.join('、')}】，BM25 召回 ${statutes.length} 条原文（${topCitePreview}）`,
   };
   traces.push(done1);
   hooks?.onStepDone?.(done1);
@@ -330,6 +337,13 @@ export async function runDepositCounterPipeline(
     '时间施压：赌你急着搬家怕麻烦、不知道 2025 新施行的《住房租赁条例》第 10 条，逼你认栽少拿押金。',
   ];
 
+  const extraLocalOrSpecial = statutes.find(
+    (s) => s.id !== 'decree-812-art10' && s.id !== 'civil-code-art710'
+  );
+  const extraCiteClause = extraLocalOrSpecial
+    ? `另外，${extraLocalOrSpecial.lawName}${extraLocalOrSpecial.article}也明确规定：${extraLocalOrSpecial.summary}`
+    : '';
+
   const tiers = [
     {
       level: 'gentle' as const,
@@ -341,7 +355,7 @@ export async function runDepositCounterPipeline(
       level: 'legal' as const,
       label: '第二档 · 法条施压版（812 号令 + 市场价锚定）',
       goal: '亮明新规底线与市场公开维修价，彻底戳破漫天要价',
-      message: `房东，我查了《民法典》第 710 条和 2025 年刚施行的国务院第 812 号令《住房租赁条例》第 10 条：正常居住产生的自然损耗承租人不承担赔偿责任；除合同明确约定且有正当理由外，出租人不得随意扣减押金。针对【${itemPhrase}】，合理处理标准是：${firstAnchor.reasonableRange}。您直接扣 ${claimedDeduction} 元既无原始票据也无法律依据。请您在今天 18:00 前全额退还押金 ${depositAmount} 元，咱们好聚好散。`,
+      message: `房东，我查了《民法典》第 710 条和 2025 年施行的国务院第 812 号令《住房租赁条例》第 10 条：正常居住产生的自然损耗承租人不承担赔偿责任；除合同明确约定且有正当理由外，出租人不得随意扣减押金。${extraCiteClause}针对【${itemPhrase}】，合理处理标准是：${firstAnchor.reasonableRange}。您直接扣 ${claimedDeduction} 元既无原始票据也无法律依据。请您在今天 18:00 前全额退还押金 ${depositAmount} 元，咱们好聚好散。`,
     },
     {
       level: 'ultimatum' as const,

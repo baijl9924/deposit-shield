@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { runContractAuditPipeline, runDepositCounterPipeline } from '@/lib/agentEngine';
 import { clampVoiceSummary30s } from '@/lib/autonomousAgent';
 import { lookupLocalUtilityTariff } from '@/lib/tools/utilityTariff';
-import { ALL_STATUTES, retrieveHousingStatute } from '@/lib/tools/statuteDiff';
+import { getDecree812AllArticles, retrieveHousingStatute } from '@/lib/tools/statuteDiff';
 import { sanitizeUserText } from '@/lib/security';
 import {
   CONTRACT_AUDIT_CARD_URI,
@@ -161,7 +161,7 @@ export function createDepositShieldMcpServer() {
             ? parseFloat(waterMatch[1])
             : undefined,
       });
-      const statutes = retrieveHousingStatute(cleaned);
+      const statutes = retrieveHousingStatute(cleaned, { city: tariff.city, topK: 5 });
 
       const voiceText = tariff.isOvercharged
         ? `${tariff.city}官方${tariff.officialRangeLabel}。房东存在违规加价（预计一年多收约 ${tariff.estimatedYearlyOvercharge} 元），违反《电力法》第44条，可直接在支付宝生活缴费核对账单并通过 12315 举报。`
@@ -190,7 +190,7 @@ export function createDepositShieldMcpServer() {
       mimeType: 'text/plain',
     },
     async () => {
-      const items = ALL_STATUTES.filter((s) => s.id.startsWith('decree-812-'));
+      const items = getDecree812AllArticles();
       return {
         contents: [
           {
