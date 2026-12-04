@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Cloud,
   ExternalLink,
   FolderOpen,
   ImagePlus,
@@ -19,6 +20,7 @@ import {
   RotateCcw,
   Share2,
   ShieldCheck,
+  User,
   Volume2,
   VolumeX,
   X,
@@ -44,7 +46,11 @@ import {
   SAMPLE_DISPUTE_CONTEXT,
 } from '@/lib/samples';
 import { getClientFingerprint } from '@/lib/clientIdentity';
-import { loadAllSnapshotsLocal, saveSnapshotLocal } from '@/lib/session/resumeSnapshot';
+import {
+  loadAllSnapshotsLocal,
+  replaceAllSnapshotsLocal,
+  saveSnapshotLocal,
+} from '@/lib/session/resumeSnapshot';
 import {
   DEFAULT_CHECKLIST_TASKS,
   loadCheckedIds,
@@ -56,6 +62,7 @@ import { AlipayTrustCard } from '@/components/a2ui/AlipayTrustCard';
 import { LegalRagCard } from '@/components/a2ui/LegalRagCard';
 import { RealPrecedentList } from '@/components/a2ui/RealPrecedentList';
 import type { ShareWarCardPayload } from '@/components/a2ui/ShareWarCardModal';
+import type { AuthUserInfo, ClientCloudState } from '@/components/a2ui/AuthModal';
 import { downloadFollowupIcs } from '@/lib/session/followupCalendar';
 import { copyToClipboard } from '@/lib/clipboard';
 
@@ -81,6 +88,11 @@ const ResumeModal = dynamic(
 
 const ShareWarCardModal = dynamic(
   () => import('@/components/a2ui/ShareWarCardModal').then((m) => m.ShareWarCardModal),
+  { ssr: false }
+);
+
+const AuthModal = dynamic(
+  () => import('@/components/a2ui/AuthModal').then((m) => m.AuthModal),
   { ssr: false }
 );
 
@@ -602,13 +614,19 @@ export function AgentWorkspace() {
   const [voiceInputHint, setVoiceInputHint] = useState<string | null>(null);
   const speechRecRef = useRef<{ stop: () => void } | null>(null);
 
-  // 案件夹、受理编号回流与取证清单
+  // 案件夹、受理编号回流、云端登录同步与取证清单
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   const [currentSnapshot, setCurrentSnapshot] = useState<ResumeSnapshot | null>(null);
   const [savedCaseCount, setSavedCaseCount] = useState(0);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [sidebarReceiptNo, setSidebarReceiptNo] = useState('');
   const [sidebarReceiptSaved, setSidebarReceiptSaved] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
+  const [cloudSavedMessages, setCloudSavedMessages] = useState<ChatMessage[]>([]);
+  const authReadyForAutoSyncRef = useRef(false);
   const [caseContext, setCaseContext] = useState<{
     city?: string;
     depositAmount?: number;
@@ -623,10 +641,124 @@ export function AgentWorkspace() {
   const lastAssistantElRef = useRef<HTMLDivElement | null>(null);
   const heroInputRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const buildLocalCloudPayload = useCallback((): Partial<ClientCloudState> => {
+    const safeMessages = messages
+      .filter((m) => !m.streaming && !m.errorText)
+      .slice(-6)
+      .map((m) => ({
+        id: m.id,
+        role: m.role,
+        text: m.text,
+        imagePreview:
+          m.imagePreview && m.imagePreview.startsWith('/samples/') ? m.imagePreview : undefined,
+        result: m.result,
+        clarification: m.clarification,
+        steps: m.steps,
+        thoughtNotes: m.thoughtNotes,
+        reasoningText: m.reasoningText,
+        thinkingDurationMs: m.thinkingDurationMs,
+      }));
+    return {
+      city,
+      checkedIds,
+      snapshots: loadAllSnapshotsLocal(),
+      activeMessages: safeMessages,
+    };
+  }, [city, checkedIds, messages]);
+
+  const applyHydratedCloudState = useCallback((state: ClientCloudState) => {
+    if (state.city && SUPPORTED_CITIES.includes(state.city)) {
+      setCity(state.city);
+    }
+    if (Array.isArray(state.checkedIds)) {
+      setCheckedIds(state.checkedIds);
+      saveCheckedIds(state.checkedIds);
+    }
+    if (Array.isArray(state.snapshots)) {
+      replaceAllSnapshotsLocal(state.snapshots);
+      setSavedCaseCount(state.snapshots.length);
+      if (state.snapshots[0]) {
+        setCurrentSnapshot(state.snapshots[0]);
+      }
+    }
+    if (Array.isArray(state.activeMessages) && state.activeMessages.length > 0) {
+      setCloudSavedMessages(state.activeMessages as ChatMessage[]);
+    } else {
+      setCloudSavedMessages([]);
+    }
+    if (state.updatedAt) {
+      setLastSyncedAt(state.updatedAt);
+    }
+    setCloudSyncStatus('synced');
+  }, []);
+
+  const syncNowToCloud = useCallback(async () => {
+    if (!authUser) return;
+    setCloudSyncStatus('syncing');
+    try {
+      const res = await fetch('/api/account/state', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildLocalCloudPayload()),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { updatedAt?: string };
+        if (json.updatedAt) setLastSyncedAt(json.updatedAt);
+        setCloudSyncStatus('synced');
+      } else {
+        setCloudSyncStatus('error');
+      }
+    } catch {
+      setCloudSyncStatus('error');
+    }
+  }, [authUser, buildLocalCloudPayload]);
+
+  const handleRestoreCloudMessages = useCallback(() => {
+    if (cloudSavedMessages.length === 0) return;
+    setMessages(cloudSavedMessages);
+    setPageMode('home');
+    const lastRes = [...cloudSavedMessages].reverse().find((m) => m.result)?.result;
+    if (lastRes?.extractedMeta) {
+      setCaseContext({
+        city: lastRes.extractedMeta.city,
+        depositAmount: lastRes.extractedMeta.depositAmount,
+        claimedDeduction: lastRes.extractedMeta.claimedDeduction,
+        extractedItems: lastRes.extractedMeta.extractedItems,
+      });
+    }
+  }, [cloudSavedMessages]);
+
   useEffect(() => {
     setCheckedIds(loadCheckedIds());
     setSavedCaseCount(loadAllSnapshotsLocal().length);
-  }, []);
+    // 静默探测已登录会话 Cookie，若已登录则自动恢复云端案卷与取证清单
+    let cancelled = false;
+    fetch('/api/auth/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { authenticated?: boolean; user?: AuthUserInfo; state?: ClientCloudState } | null) => {
+        if (cancelled || !json?.authenticated || !json.user || !json.state) return;
+        setAuthUser(json.user);
+        applyHydratedCloudState(json.state);
+        window.setTimeout(() => {
+          authReadyForAutoSyncRef.current = true;
+        }, 400);
+      })
+      .catch(() => {
+        // 离线或访客模式静默忽略
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyHydratedCloudState]);
+
+  // 已登录态：当城市、取证勾选、案卷、受理号或对话结论更新后，自动防抖同步到云端
+  useEffect(() => {
+    if (!authUser || !authReadyForAutoSyncRef.current || isStreaming) return;
+    const timer = window.setTimeout(() => {
+      void syncNowToCloud();
+    }, 750);
+    return () => window.clearTimeout(timer);
+  }, [authUser, isStreaming, city, checkedIds, savedCaseCount, currentSnapshot, messages, syncNowToCloud]);
 
   useEffect(() => {
     scrollContainerRef.current?.scrollTo({ top: 0 });
@@ -1368,6 +1500,34 @@ export function AgentWorkspace() {
                 {savedCaseCount > 0 ? savedCaseCount : `${checkedIds.length}/4`}
               </span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              aria-label={authUser ? `已登录账号 ${authUser.username}，查看云同步状态` : '登录账号保存云端状态'}
+              className={`ds-pressable inline-flex h-8 max-w-[116px] items-center gap-1.5 border px-2 text-xs font-semibold sm:max-w-[140px] sm:px-2.5 ${
+                authUser
+                  ? 'border-forest/55 bg-forest-wash text-forest'
+                  : 'border-ink bg-card text-ink hover:border-persimmon hover:text-persimmon-deep'
+              }`}
+            >
+              {authUser ? (
+                <>
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      cloudSyncStatus === 'syncing' ? 'bg-persimmon animate-pulse' : 'bg-forest'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{authUser.username}</span>
+                </>
+              ) : (
+                <>
+                  <User className="h-3.5 w-3.5 shrink-0 text-persimmon" aria-hidden="true" />
+                  <span>登录</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
       </header>
@@ -1420,7 +1580,9 @@ export function AgentWorkspace() {
                 我的租房案件夹与取证清单
               </h1>
               <p className="mt-1 text-xs text-ink-soft">
-                免注册登录，所有取证勾选与案件快照仅存本机浏览器；换手机可凭 DS51 备份码无损接力。
+                {authUser
+                  ? `已登录「${authUser.username}」· 所有案卷、12345 受理号与取证清单均已自动加密云端同步，换设备登录即续办。`
+                  : '免登录即可保存至本机浏览器；点击右上角「登录」可开启云端自动同步，换手机也能直接接力。'}
               </p>
             </div>
             <CaseArchivePanel
@@ -1472,6 +1634,22 @@ export function AgentWorkspace() {
           <div className="ds-fade-in mx-auto max-w-[960px] px-4 pb-10 pt-5 sm:px-6 sm:pt-7">
             {/* 1. 一眼看懂核心定位的 Hero */}
             <section aria-label="押金盾产品定位" className="max-w-[760px]">
+              {authUser && cloudSavedMessages.length > 0 && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-forest/45 bg-forest-wash px-3 py-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-forest">
+                    <Cloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    已登录「{authUser.username}」· 云端为你保留了上次办案记录
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRestoreCloudMessages}
+                    className="font-mono text-[11px] font-bold text-persimmon-deep underline underline-offset-2"
+                  >
+                    一键恢复上次现场 →
+                  </button>
+                </div>
+              )}
+
               <div className="inline-flex max-w-full items-center gap-1.5 border border-line-strong bg-card px-2.5 py-1 text-[10.5px] sm:gap-2 sm:text-[11px]">
                 <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-persimmon-deep">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -2901,6 +3079,34 @@ export function AgentWorkspace() {
         open={Boolean(shareCardPayload)}
         payload={shareCardPayload}
         onClose={() => setShareCardPayload(null)}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        user={authUser}
+        syncStatus={cloudSyncStatus}
+        lastSyncedAt={lastSyncedAt}
+        savedCaseCount={savedCaseCount}
+        checkedCount={checkedIds.length}
+        hasRestorableCloudCase={cloudSavedMessages.length > 0 && messages.length === 0}
+        getLocalStatePayload={buildLocalCloudPayload}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(user, state) => {
+          setAuthUser(user);
+          applyHydratedCloudState(state);
+          window.setTimeout(() => {
+            authReadyForAutoSyncRef.current = true;
+          }, 300);
+        }}
+        onLoggedOut={() => {
+          authReadyForAutoSyncRef.current = false;
+          setAuthUser(null);
+          setCloudSyncStatus('idle');
+          setLastSyncedAt('');
+          setCloudSavedMessages([]);
+        }}
+        onManualSync={syncNowToCloud}
+        onRestoreCloudCase={handleRestoreCloudMessages}
       />
 
       {/* 凭证原图全屏预览框 */}

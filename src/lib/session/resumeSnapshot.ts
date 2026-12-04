@@ -111,3 +111,19 @@ export function deleteSnapshotLocal(caseId: string): void {
     // ignore
   }
 }
+
+export function replaceAllSnapshotsLocal(snapshots: ResumeSnapshot[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const deduped: ResumeSnapshot[] = [];
+    const seen = new Set<string>();
+    for (const s of snapshots) {
+      if (!s || !s.case_id || seen.has(s.case_id)) continue;
+      seen.add(s.case_id);
+      deduped.push(s);
+    }
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(deduped.slice(0, 12)));
+  } catch {
+    // ignore
+  }
+}
