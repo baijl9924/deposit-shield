@@ -11,13 +11,13 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#ECEFF2',
+  themeColor: '#EBE7DF',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body className="min-h-screen bg-paper text-ink antialiased selection:bg-[#155EEF]/15 selection:text-ink">
+      <body className="min-h-screen bg-paper text-ink antialiased selection:bg-[#1F4E5F]/15 selection:text-ink">
         {children}
       </body>
     </html>

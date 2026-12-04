@@ -10,31 +10,31 @@ const config: Config = {
     extend: {
       colors: {
         paper: {
-          DEFAULT: '#ECEFF2',
-          deep: '#E1E6EE',
+          DEFAULT: '#EBE7DF',
+          deep: '#E0DAD0',
         },
-        card: '#FFFFFF',
+        card: '#FDFCFA',
         ink: {
-          DEFAULT: '#161B22',
-          soft: '#4B5563',
-          faint: '#7B8494',
+          DEFAULT: '#1C1917',
+          soft: '#524D47',
+          faint: '#857E76',
         },
         persimmon: {
-          DEFAULT: '#155EEF',
-          deep: '#0E47B8',
-          wash: 'rgba(21, 94, 239, 0.08)',
+          DEFAULT: '#1F4E5F',
+          deep: '#153A48',
+          wash: 'rgba(31, 78, 95, 0.08)',
         },
         seal: {
-          DEFAULT: '#C93524',
-          wash: 'rgba(201, 53, 36, 0.08)',
+          DEFAULT: '#C43723',
+          wash: 'rgba(196, 55, 35, 0.08)',
         },
         forest: {
-          DEFAULT: '#157347',
-          wash: 'rgba(21, 115, 71, 0.08)',
+          DEFAULT: '#2A6B46',
+          wash: 'rgba(42, 107, 70, 0.08)',
         },
         line: {
-          DEFAULT: 'rgba(22, 27, 34, 0.12)',
-          strong: 'rgba(22, 27, 34, 0.24)',
+          DEFAULT: 'rgba(28, 25, 23, 0.13)',
+          strong: 'rgba(28, 25, 23, 0.28)',
         },
       },
       fontFamily: {

@@ -131,7 +131,7 @@ export function ResumeModal({
                     type="checkbox"
                     checked={checked}
                     onChange={() => onToggleChecklist(task.id)}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#155EEF]"
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#1F4E5F]"
                   />
                   <span className="min-w-0 flex-1">
                     <span className={`block font-medium ${checked ? 'text-ink-faint' : 'text-ink'}`}>

@@ -74,7 +74,7 @@ export function AutoRedactor({
       ctx.fillRect(rx, ry, rw, rh);
 
       if (m.label && rw > 120 && rh > 24) {
-        ctx.fillStyle = '#ECEFF2';
+        ctx.fillStyle = '#EBE7DF';
         ctx.font = '600 13px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
         ctx.fillText(m.label, rx + 10, ry + Math.min(rh / 2 + 5, rh - 8));
       }

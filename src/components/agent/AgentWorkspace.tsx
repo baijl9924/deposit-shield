@@ -118,18 +118,18 @@ interface SendOptions {
 function BrandShieldMark({ className = 'h-8 w-8' }: { className?: string }) {
   return (
     <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
-      <rect x="2" y="2" width="36" height="36" fill="#FFFFFF" stroke="#161B22" strokeWidth="2" />
+      <rect x="2" y="2" width="36" height="36" fill="#FDFCFA" stroke="#1C1917" strokeWidth="2" />
       <path
         d="M20 7L10 11v8.2c0 6.8 4.2 12.6 10 14.8 5.8-2.2 10-8 10-14.8V11L20 7z"
-        fill="rgba(21,94,239,0.12)"
-        stroke="#155EEF"
+        fill="rgba(31,78,95,0.13)"
+        stroke="#1F4E5F"
         strokeWidth="2.2"
         strokeLinejoin="round"
       />
       <path
         d="M15.5 20.5l3.2 3.2 6.2-6.6"
         fill="none"
-        stroke="#161B22"
+        stroke="#1C1917"
         strokeWidth="2.4"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -2300,7 +2300,7 @@ export function AgentWorkspace() {
                 <div className="bg-ink px-4 py-3 text-card">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="flex items-center gap-1.5 font-serif text-[15px] font-bold tracking-wide text-card">
-                      <span className="inline-block h-2 w-2 bg-persimmon" aria-hidden="true" />
+                      <span className="inline-block h-2 w-2 bg-[#7FB3C7]" aria-hidden="true" />
                       本案取证清单
                     </h2>
                     <span className="border border-card/30 bg-card/10 px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-card">
@@ -2309,7 +2309,7 @@ export function AgentWorkspace() {
                   </div>
                   <div className="mt-2.5 h-1.5 w-full bg-card/20">
                     <div
-                      className="h-full w-full origin-left bg-persimmon"
+                      className="h-full w-full origin-left bg-[#7FB3C7]"
                       style={{
                         transform: `scaleX(${Math.max(0.08, checklistRatio)})`,
                         transition: 'transform 200ms var(--ease-out)',
@@ -2352,7 +2352,7 @@ export function AgentWorkspace() {
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleChecklistItem(task.id)}
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#155EEF]"
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#1F4E5F]"
                         />
                         <span className="min-w-0">
                           <span

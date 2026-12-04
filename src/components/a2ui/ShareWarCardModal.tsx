@@ -98,7 +98,7 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
     const MONO = 'ui-monospace, SFMono-Regular, Consolas, monospace';
 
     // 1. 宣纸底 + 网格纹理
-    ctx.fillStyle = '#ECEFF2';
+    ctx.fillStyle = '#EBE7DF';
     ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = 'rgba(28, 25, 23, 0.04)';
     ctx.lineWidth = 1;
@@ -121,14 +121,14 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
     const cardH = H - pad * 2;
     ctx.fillStyle = '#1C1917';
     ctx.fillRect(pad + 8, pad + 8, cardW, cardH);
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#FDFCFA';
     ctx.fillRect(pad, pad, cardW, cardH);
     ctx.strokeStyle = '#1C1917';
     ctx.lineWidth = 2.5;
     ctx.strokeRect(pad, pad, cardW, cardH);
 
     // 3. 顶部柿红档案条
-    ctx.fillStyle = '#155EEF';
+    ctx.fillStyle = '#1F4E5F';
     ctx.fillRect(pad, pad, cardW, 10);
 
     // 4. 品牌抬头与核验印记
@@ -147,12 +147,12 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
     ctx.save();
     ctx.translate(pad + cardW - 118, pad + 92);
     ctx.rotate(-0.08);
-    ctx.strokeStyle = '#C93524';
+    ctx.strokeStyle = '#C43723';
     ctx.lineWidth = 3;
     ctx.strokeRect(-72, -26, 144, 52);
     ctx.fillStyle = 'rgba(201, 58, 29, 0.08)';
     ctx.fillRect(-72, -26, 144, 52);
-    ctx.fillStyle = '#C93524';
+    ctx.fillStyle = '#C43723';
     ctx.font = `700 20px ${SERIF}`;
     ctx.textAlign = 'center';
     ctx.fillText(payload.badgeText.slice(0, 7), 0, 7);
@@ -175,7 +175,7 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
     ctx.font = `600 22px ${SANS}`;
     ctx.fillText(payload.headlineLabel, innerX, pad + 184);
 
-    ctx.fillStyle = '#C93524';
+    ctx.fillStyle = '#C43723';
     ctx.font = `900 68px ${SERIF}`;
     ctx.fillText(payload.headlineValue, innerX, pad + 266);
 
@@ -191,17 +191,17 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
     // 6. 法律与真实判例依据框
     curY += 16;
     const boxH = payload.precedentHighlight ? 228 : 138;
-    ctx.fillStyle = '#ECEFF2';
+    ctx.fillStyle = '#EBE7DF';
     ctx.fillRect(innerX, curY, innerW, boxH);
     ctx.strokeStyle = 'rgba(28, 25, 23, 0.35)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(innerX, curY, innerW, boxH);
 
     // 左侧松青竖条
-    ctx.fillStyle = '#157347';
+    ctx.fillStyle = '#2A6B46';
     ctx.fillRect(innerX, curY, 7, boxH);
 
-    ctx.fillStyle = '#157347';
+    ctx.fillStyle = '#2A6B46';
     ctx.font = `700 21px ${SANS}`;
     ctx.fillText('官方核心法条依据（可直达国家法律法规数据库核验）', innerX + 24, curY + 38);
 
@@ -230,7 +230,7 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
 
     // 7. 三步行动指南
     curY += boxH + 42;
-    ctx.fillStyle = '#155EEF';
+    ctx.fillStyle = '#1F4E5F';
     ctx.fillRect(innerX, curY - 18, 12, 12);
     ctx.fillStyle = '#1C1917';
     ctx.font = `700 24px ${SERIF}`;
@@ -241,7 +241,7 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
     bullets.forEach((b, idx) => {
       ctx.fillStyle = '#1C1917';
       ctx.fillRect(innerX, curY - 22, 30, 30);
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = '#FDFCFA';
       ctx.font = `700 18px ${MONO}`;
       ctx.textAlign = 'center';
       ctx.fillText(String(idx + 1), innerX + 15, curY);
@@ -268,7 +268,7 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
     ctx.stroke();
     ctx.restore();
 
-    ctx.fillStyle = '#157347';
+    ctx.fillStyle = '#2A6B46';
     ctx.font = `700 20px ${SANS}`;
     ctx.fillText(
       maskPrivate
@@ -393,7 +393,7 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
               type="checkbox"
               checked={maskPrivate}
               onChange={(e) => setMaskPrivate(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#155EEF]"
+              className="h-3.5 w-3.5 accent-[#1F4E5F]"
             />
             <EyeOff className="h-3.5 w-3.5 text-forest" aria-hidden="true" />
             <span>自动脱敏企业/敏感信息（适合发租房群与室友）</span>

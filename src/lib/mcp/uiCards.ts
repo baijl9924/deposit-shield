@@ -16,7 +16,7 @@ export function getContractAuditCardHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>押金盾 · 合同核查结果</title>
   <style>
-    :root { --paper: var(--color-background-primary, #eceff2); --card: var(--color-background-secondary, #ffffff); --ink: var(--color-text-primary, #1c1917); --soft: var(--color-text-secondary, #57534e); --persimmon: #155eef; --seal: #c93524; --line: rgba(28,25,23,0.16); --line-strong: rgba(28,25,23,0.38); }
+    :root { --paper: var(--color-background-primary, #ebe7df); --card: var(--color-background-secondary, #fdfcfa); --ink: var(--color-text-primary, #1c1917); --soft: var(--color-text-secondary, #57534e); --persimmon: #1f4e5f; --seal: #c43723; --line: rgba(28,25,23,0.16); --line-strong: rgba(28,25,23,0.38); }
     * { box-sizing: border-box; }
     body { margin: 0; padding: 12px; font-family: var(--font-sans, "Noto Sans SC", "PingFang SC", sans-serif); background: var(--paper); color: var(--ink); }
     .card { background: var(--card); border: 1px solid var(--line-strong); }
@@ -93,7 +93,7 @@ export function getCounterStrategyCardHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>押金盾 · 退租沟通话术</title>
   <style>
-    :root { --paper: var(--color-background-primary, #eceff2); --card: var(--color-background-secondary, #ffffff); --ink: var(--color-text-primary, #1c1917); --soft: var(--color-text-secondary, #57534e); --persimmon: #155eef; --line: rgba(28,25,23,0.16); --line-strong: rgba(28,25,23,0.38); }
+    :root { --paper: var(--color-background-primary, #ebe7df); --card: var(--color-background-secondary, #fdfcfa); --ink: var(--color-text-primary, #1c1917); --soft: var(--color-text-secondary, #57534e); --persimmon: #1f4e5f; --line: rgba(28,25,23,0.16); --line-strong: rgba(28,25,23,0.38); }
     * { box-sizing: border-box; }
     body { margin: 0; padding: 12px; font-family: var(--font-sans, "Noto Sans SC", "PingFang SC", sans-serif); background: var(--paper); color: var(--ink); }
     .card { background: var(--card); border: 1px solid var(--line-strong); }
@@ -102,7 +102,7 @@ export function getCounterStrategyCardHtml(): string {
     .tab { padding: 10px 0; border: none; border-bottom: 2px solid transparent; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; cursor: pointer; }
     .tab.active { color: var(--persimmon); border-bottom-color: var(--persimmon); font-weight: 700; }
     .body { padding: 14px 16px; }
-    .msg { background: #eceff2; border: 1px dashed var(--line-strong); padding: 12px; font-size: 13px; line-height: 1.65; white-space: pre-wrap; }
+    .msg { background: #ebe7df; border: 1px dashed var(--line-strong); padding: 12px; font-size: 13px; line-height: 1.65; white-space: pre-wrap; }
     .actions { display: flex; gap: 8px; margin-top: 12px; }
     button.primary { min-height: 38px; padding: 8px 16px; border: 1px solid var(--ink); background: var(--persimmon); color: #fff; font-size: 13px; font-weight: 700; box-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
   </style>
@@ -171,12 +171,12 @@ export function getEvidenceChecklistCardHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>押金盾 · 取证清单</title>
   <style>
-    :root { --paper: var(--color-background-primary, #eceff2); --card: var(--color-background-secondary, #ffffff); --ink: var(--color-text-primary, #1c1917); --soft: var(--color-text-secondary, #57534e); --persimmon: #155eef; --line: rgba(28,25,23,0.16); --line-strong: rgba(28,25,23,0.38); }
+    :root { --paper: var(--color-background-primary, #ebe7df); --card: var(--color-background-secondary, #fdfcfa); --ink: var(--color-text-primary, #1c1917); --soft: var(--color-text-secondary, #57534e); --persimmon: #1f4e5f; --line: rgba(28,25,23,0.16); --line-strong: rgba(28,25,23,0.38); }
     * { box-sizing: border-box; }
     body { margin: 0; padding: 12px; font-family: var(--font-sans, "Noto Sans SC", "PingFang SC", sans-serif); background: var(--paper); color: var(--ink); }
     .card { background: var(--card); border: 1px solid var(--line-strong); }
     .head { padding: 14px 16px; border-bottom: 1px dashed var(--line-strong); font-family: "Noto Serif SC", "Songti SC", serif; font-size: 16px; font-weight: 700; }
-    .voice { padding: 12px 16px; border-bottom: 1px dotted var(--line); background: #eceff2; font-size: 13px; line-height: 1.6; }
+    .voice { padding: 12px 16px; border-bottom: 1px dotted var(--line); background: #ebe7df; font-size: 13px; line-height: 1.6; }
     label.item { display: flex; align-items: flex-start; gap: 10px; padding: 11px 16px; border-bottom: 1px dotted var(--line); font-size: 13px; cursor: pointer; }
     label.item:last-child { border-bottom: none; }
     input[type="checkbox"] { accent-color: var(--persimmon); }

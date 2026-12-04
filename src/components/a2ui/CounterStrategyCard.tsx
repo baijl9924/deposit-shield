@@ -417,14 +417,14 @@ export function CounterStrategyCard({
               onClick={() => setActiveTab(tab.key)}
               className={`ds-pressable flex min-h-[48px] flex-col items-start justify-center border px-2.5 py-1.5 text-left transition-colors ${
                 selected
-                  ? 'border-ink bg-ink text-card shadow-[2px_2px_0_#155EEF]'
+                  ? 'border-ink bg-ink text-card shadow-[2px_2px_0_#1F4E5F]'
                   : 'border-line-strong bg-card text-ink hover:border-persimmon'
               }`}
             >
               <span className="flex w-full items-center justify-between gap-1">
                 <span
                   className={`font-mono text-[10px] font-bold ${
-                    selected ? 'text-persimmon' : 'text-persimmon-deep'
+                    selected ? 'text-[#9CC3D1]' : 'text-persimmon-deep'
                   }`}
                 >
                   {tab.step}

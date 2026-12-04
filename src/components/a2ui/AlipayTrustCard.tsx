@@ -163,7 +163,7 @@ export const AlipayTrustCard: React.FC<AlipayTrustCardProps> = ({
                     onChange={() =>
                       setCheckedSteps((prev) => ({ ...prev, [i]: !prev[i] }))
                     }
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#155EEF]"
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#1F4E5F]"
                   />
                   <span className={checkedSteps[i] ? 'text-ink-faint line-through' : 'text-ink'}>
                     {step}
