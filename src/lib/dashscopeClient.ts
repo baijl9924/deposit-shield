@@ -432,14 +432,22 @@ ${precedentsBlock}
     tiers: { ...res.data.tiers },
   };
 
-  // 确定性兜底校验 1：确保第一档话术准确覆盖首项提取争议类目（避免泛化漏项）
+  // 确定性兜底校验 1：确保第一档话术准确覆盖首项提取争议类目与扣款金额，第二档覆盖押金总额（同步保障实时微调金额联动）
   const primaryItem = bundle.extractedItems[0];
+  const claimedNum = meta?.claimedDeduction;
+  const depositNum = meta?.depositAmount;
   if (
     primaryItem &&
     primaryItem !== '退租押金无依据扣款' &&
     !out.tiers.gentle.includes(primaryItem)
   ) {
     out.tiers.gentle = `房东您好，关于退租提到的「${primaryItem}」等问题，${out.tiers.gentle.replace(/^房东您好[，,：:\s]*/, '')}`;
+  }
+  if (claimedNum && !out.tiers.gentle.includes(String(claimedNum))) {
+    out.tiers.gentle = `${out.tiers.gentle.replace(/[。！!]+$/, '')}（您主张扣款 ${claimedNum} 元需凭原始发票与第三方合理报价单据实核算）。`;
+  }
+  if (depositNum && !out.tiers.legal.includes(String(depositNum))) {
+    out.tiers.legal = `${out.tiers.legal.replace(/[。！!]+$/, '')}，请按约全额退还 ${depositNum} 元押金。`;
   }
 
   // 确定性兜底校验 2：确保真实公开判例/罚单切实融入生成论证与二档施压话术
