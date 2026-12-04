@@ -104,7 +104,7 @@ export function RiskHighlighter({ imageUrl, annotations }: RiskHighlighterProps)
             <span
               className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-semibold ${
                 activeItem.severity === 'high'
-                  ? 'border-seal bg-persimmon-wash text-seal'
+                  ? 'border-seal bg-seal-wash text-seal'
                   : 'border-line-strong bg-paper text-ink-soft'
               }`}
             >

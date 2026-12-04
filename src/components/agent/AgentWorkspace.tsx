@@ -118,18 +118,18 @@ interface SendOptions {
 function BrandShieldMark({ className = 'h-8 w-8' }: { className?: string }) {
   return (
     <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
-      <rect x="2" y="2" width="36" height="36" fill="#FDFAF4" stroke="#1C1917" strokeWidth="2" />
+      <rect x="2" y="2" width="36" height="36" fill="#FFFFFF" stroke="#161B22" strokeWidth="2" />
       <path
         d="M20 7L10 11v8.2c0 6.8 4.2 12.6 10 14.8 5.8-2.2 10-8 10-14.8V11L20 7z"
-        fill="rgba(224,90,43,0.14)"
-        stroke="#E05A2B"
+        fill="rgba(21,94,239,0.12)"
+        stroke="#155EEF"
         strokeWidth="2.2"
         strokeLinejoin="round"
       />
       <path
         d="M15.5 20.5l3.2 3.2 6.2-6.6"
         fill="none"
-        stroke="#1C1917"
+        stroke="#161B22"
         strokeWidth="2.4"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -1428,7 +1428,7 @@ export function AgentWorkspace() {
                     aria-label={listeningTarget === 'hero' ? '停止语音输入' : '语音说一句描述租房问题'}
                     className={`ds-btn-paper inline-flex h-9 items-center justify-center gap-1.5 px-3 text-xs font-semibold ${
                       listeningTarget === 'hero'
-                        ? 'border-seal bg-persimmon-wash text-seal'
+                        ? 'border-seal bg-seal-wash text-seal'
                         : 'text-ink'
                     }`}
                   >
@@ -1920,7 +1920,7 @@ export function AgentWorkspace() {
                             <span
                               className={`border px-2 py-0.5 font-mono text-[10px] font-semibold ${
                                 res.utilityTariff.isOvercharged
-                                  ? 'border-seal bg-persimmon-wash text-seal'
+                                  ? 'border-seal bg-seal-wash text-seal'
                                   : 'border-forest bg-forest-wash text-forest'
                               }`}
                             >
@@ -2318,21 +2318,27 @@ export function AgentWorkspace() {
                   </div>
                 </div>
 
-                {/* 本案实时标的锚定条 */}
-                <div className="flex items-center justify-between gap-2 border-b border-line-strong bg-paper-deep/85 px-4 py-2 font-mono text-[11px] text-ink">
-                  <span className="truncate font-semibold">
-                    {currentSnapshot?.city || caseContext.city || city || '全国'} · 押金 ¥
-                    {(currentSnapshot?.deposit || caseContext.depositAmount || 3000).toLocaleString()}
-                  </span>
-                  <span className="shrink-0 font-bold text-seal">
-                    争议 ¥
-                    {(
-                      currentSnapshot?.claimed_deduction ||
-                      caseContext.claimedDeduction ||
-                      2200
-                    ).toLocaleString()}
-                  </span>
-                </div>
+                {/* 本案实时标的锚定条（仅已有案情金额时显示） */}
+                {(currentSnapshot || caseContext.depositAmount) && (
+                  <div className="flex items-center justify-between gap-2 border-b border-line-strong bg-paper-deep/85 px-4 py-2 font-mono text-[11px] text-ink">
+                    <span className="truncate font-semibold">
+                      {currentSnapshot?.city || caseContext.city || city || '全国'} · 押金 ¥
+                      {(
+                        currentSnapshot?.deposit ||
+                        caseContext.depositAmount ||
+                        3000
+                      ).toLocaleString()}
+                    </span>
+                    <span className="shrink-0 font-bold text-seal">
+                      争议 ¥
+                      {(
+                        currentSnapshot?.claimed_deduction ||
+                        caseContext.claimedDeduction ||
+                        2200
+                      ).toLocaleString()}
+                    </span>
+                  </div>
+                )}
 
                 <div className="divide-y divide-dotted divide-line-strong px-4">
                   {DEFAULT_CHECKLIST_TASKS.map((task) => {
@@ -2346,7 +2352,7 @@ export function AgentWorkspace() {
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleChecklistItem(task.id)}
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#E05A2B]"
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#155EEF]"
                         />
                         <span className="min-w-0">
                           <span
@@ -2427,7 +2433,7 @@ export function AgentWorkspace() {
                       setIcsTip(true);
                       setTimeout(() => setIcsTip(false), 2000);
                     }}
-                    className="ds-btn-primary inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 text-xs font-bold"
+                    className="ds-btn-ink inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 text-xs font-bold"
                   >
                     {icsTip ? (
                       <>
@@ -2581,7 +2587,7 @@ export function AgentWorkspace() {
                 aria-label={listeningTarget === 'followup' ? '停止语音输入' : '语音输入追问'}
                 className={`ds-btn-paper flex h-10 shrink-0 items-center justify-center gap-1.5 px-2.5 text-xs font-semibold sm:px-3 ${
                   listeningTarget === 'followup'
-                    ? 'border-seal bg-persimmon-wash text-seal'
+                    ? 'border-seal bg-seal-wash text-seal'
                     : 'text-ink'
                 }`}
               >

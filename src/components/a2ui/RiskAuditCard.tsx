@@ -134,7 +134,7 @@ export function RiskAuditCard({
             <span
               className={`shrink-0 border px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:px-2 ${
                 isHighAlert
-                  ? 'border-seal bg-persimmon-wash text-seal'
+                  ? 'border-seal bg-seal-wash text-seal'
                   : 'border-line-strong bg-paper text-ink'
               }`}
             >
@@ -273,7 +273,7 @@ export function RiskAuditCard({
               onClick={() => setActiveTab(tab.key)}
               className={`ds-pressable flex min-h-[46px] flex-col items-start justify-center border px-2.5 py-1.5 text-left transition-colors ${
                 selected
-                  ? 'border-ink bg-ink text-card shadow-[2px_2px_0_#E05A2B]'
+                  ? 'border-ink bg-ink text-card shadow-[2px_2px_0_#155EEF]'
                   : 'border-line-strong bg-card text-ink hover:border-persimmon'
               }`}
             >
@@ -447,7 +447,7 @@ export function RiskAuditCard({
                   <span
                     className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-semibold ${
                       bundle.enterpriseRisk.riskLevel === 'high'
-                        ? 'border-seal bg-persimmon-wash text-seal'
+                        ? 'border-seal bg-seal-wash text-seal'
                         : 'border-line-strong bg-paper text-ink-soft'
                     }`}
                   >
@@ -460,7 +460,7 @@ export function RiskAuditCard({
                 </p>
 
                 {bundle.enterpriseRisk.abnormalRecords.length > 0 && (
-                  <ul className="mt-2 space-y-1 border border-dashed border-seal/45 bg-persimmon-wash p-2.5 text-xs text-ink">
+                  <ul className="mt-2 space-y-1 border border-dashed border-seal/45 bg-seal-wash p-2.5 text-xs text-ink">
                     {bundle.enterpriseRisk.abnormalRecords.map((rec, i) => (
                       <li key={i}>
                         <span className="font-bold text-seal">异常记录：</span>
@@ -487,7 +487,7 @@ export function RiskAuditCard({
                               onChange={() =>
                                 setCheckedCompliance((prev) => ({ ...prev, [i]: !prev[i] }))
                               }
-                              className="mt-0.5 h-4 w-4 shrink-0 accent-[#E05A2B]"
+                              className="mt-0.5 h-4 w-4 shrink-0 accent-[#155EEF]"
                             />
                             <span className={done ? 'text-ink-faint' : 'text-ink'}>
                               {item}

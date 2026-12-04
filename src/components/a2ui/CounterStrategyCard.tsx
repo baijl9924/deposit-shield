@@ -209,7 +209,7 @@ export function CounterStrategyCard({
             className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-semibold ${
               allNormalWear
                 ? 'border-forest bg-forest-wash text-forest'
-                : 'border-seal bg-persimmon-wash text-seal'
+                : 'border-seal bg-seal-wash text-seal'
             }`}
           >
             {allNormalWear ? '自然损耗依法免赔' : '缺乏原始票据依据'}
@@ -417,7 +417,7 @@ export function CounterStrategyCard({
               onClick={() => setActiveTab(tab.key)}
               className={`ds-pressable flex min-h-[48px] flex-col items-start justify-center border px-2.5 py-1.5 text-left transition-colors ${
                 selected
-                  ? 'border-ink bg-ink text-card shadow-[2px_2px_0_#E05A2B]'
+                  ? 'border-ink bg-ink text-card shadow-[2px_2px_0_#155EEF]'
                   : 'border-line-strong bg-card text-ink hover:border-persimmon'
               }`}
             >

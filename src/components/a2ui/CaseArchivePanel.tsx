@@ -165,7 +165,7 @@ export function CaseArchivePanel({
                     type="checkbox"
                     checked={checked}
                     onChange={() => onToggleChecklist(task.id)}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#E05A2B]"
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#155EEF]"
                   />
                   <span className="min-w-0 flex-1">
                     <span className={`block text-[13px] font-semibold ${checked ? 'text-ink-faint' : 'text-ink'}`}>

@@ -60,7 +60,7 @@ export function RealPrecedentList({
                     <span
                       className={`border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
                         item.kind === 'enforcement_fine'
-                          ? 'border-seal bg-persimmon-wash text-seal'
+                          ? 'border-seal bg-seal-wash text-seal'
                           : 'border-forest bg-forest-wash text-forest'
                       }`}
                     >
