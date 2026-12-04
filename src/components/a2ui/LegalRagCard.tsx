@@ -9,6 +9,7 @@ interface LegalRagCardProps {
   rag: LegalRagResult;
   voiceSummary30s?: string;
   isSpeaking?: boolean;
+  isVoiceLoading?: boolean;
   onToggleVoice?: () => void;
   onDraftMessage?: (prompt: string) => void;
   onOpenShareCard?: () => void;
@@ -24,6 +25,7 @@ export function LegalRagCard({
   rag,
   voiceSummary30s,
   isSpeaking,
+  isVoiceLoading,
   onToggleVoice,
   onDraftMessage,
   onOpenShareCard,
@@ -66,7 +68,11 @@ export function LegalRagCard({
               aria-label={isSpeaking ? '停止语音播报' : '播报 30 秒语音结论'}
               className="ds-btn-paper inline-flex min-h-[32px] shrink-0 items-center gap-1 px-2.5 py-1 text-xs font-medium"
             >
-              {isSpeaking ? (
+              {isVoiceLoading ? (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 animate-pulse text-persimmon" aria-hidden="true" /> 合成中…
+                </>
+              ) : isSpeaking ? (
                 <>
                   <VolumeX className="h-3.5 w-3.5 text-seal" aria-hidden="true" /> 停止
                 </>

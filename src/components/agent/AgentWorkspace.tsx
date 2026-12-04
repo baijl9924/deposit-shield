@@ -582,6 +582,10 @@ export function AgentWorkspace() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [loadingVoiceId, setLoadingVoiceId] = useState<string | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioBlobCacheRef = useRef<Map<string, string>>(new Map());
+  const ttsAbortRef = useRef<AbortController | null>(null);
   const [alipayBanner, setAlipayBanner] = useState<string | null>(null);
   const [expandedTariffStatuteId, setExpandedTariffStatuteId] = useState<string | null>(null);
 
@@ -752,24 +756,119 @@ export function AgentWorkspace() {
     [caseContext, city, markChecklistItemDone]
   );
 
+  const stopActiveVoice = useCallback(() => {
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
+    if (audioElRef.current) {
+      try {
+        audioElRef.current.pause();
+        audioElRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      audioElRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingId(null);
+    setLoadingVoiceId(null);
+  }, []);
+
+  useEffect(() => {
+    const cache = audioBlobCacheRef.current;
+    return () => {
+      stopActiveVoice();
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
+    };
+  }, [stopActiveVoice]);
+
+  const speakWithBrowserFallback = useCallback((id: string, text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'zh-CN';
+    utter.rate = 1.02;
+    // 优先挑选系统内自然神经网络中文人声，避免退回早期机械电子音
+    const voices = window.speechSynthesis.getVoices() || [];
+    const preferred =
+      voices.find((v) => /zh/i.test(v.lang) && /(Natural|Xiaoxiao|Yunxi|Xiaoyi|Tingting|Google)/i.test(v.name)) ||
+      voices.find((v) => /zh-CN/i.test(v.lang));
+    if (preferred) utter.voice = preferred;
+    utter.onend = () => setSpeakingId(null);
+    utter.onerror = () => setSpeakingId(null);
+    setSpeakingId(id);
+    window.speechSynthesis.speak(utter);
+  }, []);
+
   const toggleVoice = useCallback(
-    (id: string, text: string) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      if (speakingId === id) {
-        window.speechSynthesis.cancel();
-        setSpeakingId(null);
+    async (id: string, text: string) => {
+      if (typeof window === 'undefined') return;
+      if (speakingId === id || loadingVoiceId === id) {
+        stopActiveVoice();
         return;
       }
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'zh-CN';
-      utter.rate = 1.05;
-      utter.onend = () => setSpeakingId(null);
-      utter.onerror = () => setSpeakingId(null);
-      setSpeakingId(id);
-      window.speechSynthesis.speak(utter);
+      stopActiveVoice();
+
+      const playAudioUrl = async (url: string) => {
+        const audio = new Audio(url);
+        audioElRef.current = audio;
+        audio.onended = () => {
+          audioElRef.current = null;
+          setSpeakingId(null);
+        };
+        audio.onerror = () => {
+          audioElRef.current = null;
+          setSpeakingId(null);
+        };
+        setSpeakingId(id);
+        await audio.play();
+      };
+
+      const cacheKey = text.trim();
+      const cachedUrl = audioBlobCacheRef.current.get(cacheKey);
+      if (cachedUrl) {
+        try {
+          await playAudioUrl(cachedUrl);
+          return;
+        } catch {
+          audioBlobCacheRef.current.delete(cacheKey);
+        }
+      }
+
+      const ctrl = new AbortController();
+      ttsAbortRef.current = ctrl;
+      setLoadingVoiceId(id);
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: cacheKey, voice: 'Cherry' }),
+          signal: ctrl.signal,
+        });
+        if (ctrl.signal.aborted) return;
+        if (res.ok) {
+          const blob = await res.blob();
+          if (ctrl.signal.aborted) return;
+          const blobUrl = URL.createObjectURL(blob);
+          audioBlobCacheRef.current.set(cacheKey, blobUrl);
+          setLoadingVoiceId(null);
+          await playAudioUrl(blobUrl);
+          return;
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      } finally {
+        if (ttsAbortRef.current === ctrl) ttsAbortRef.current = null;
+      }
+
+      setLoadingVoiceId(null);
+      speakWithBrowserFallback(id, cacheKey);
     },
-    [speakingId]
+    [speakingId, loadingVoiceId, stopActiveVoice, speakWithBrowserFallback]
   );
 
   // 中文语音一键转文字输入（兼容 Chrome / Edge / Safari / 移动端 WebView SpeechRecognition）
@@ -1981,7 +2080,11 @@ export function AgentWorkspace() {
                                 aria-label={speakingId === msg.id ? '停止播报' : '播报 30 秒语音结论'}
                                 className="ds-btn-paper inline-flex min-h-[32px] shrink-0 items-center gap-1 px-2.5 py-1 text-xs font-medium"
                               >
-                                {speakingId === msg.id ? (
+                                {loadingVoiceId === msg.id ? (
+                                  <>
+                                    <Volume2 className="h-3.5 w-3.5 animate-pulse text-persimmon" aria-hidden="true" /> 合成中…
+                                  </>
+                                ) : speakingId === msg.id ? (
                                   <>
                                     <VolumeX className="h-3.5 w-3.5 text-seal" aria-hidden="true" /> 停止
                                   </>
@@ -2161,6 +2264,7 @@ export function AgentWorkspace() {
                         rag={res.legalRag}
                         voiceSummary30s={res.voiceSummary30s}
                         isSpeaking={speakingId === msg.id}
+                        isVoiceLoading={loadingVoiceId === msg.id}
                         onToggleVoice={() => toggleVoice(msg.id, res.voiceSummary30s)}
                         onDraftMessage={(prompt) => sendMessage(prompt)}
                         alipayTrustCards={!res.auditBundle && !res.counterBundle ? res.alipayTrustCards : []}
@@ -2198,6 +2302,7 @@ export function AgentWorkspace() {
                         bundle={res.auditBundle}
                         voiceSummary30s={res.voiceSummary30s}
                         isSpeaking={speakingId === msg.id}
+                        isVoiceLoading={loadingVoiceId === msg.id}
                         onToggleVoice={() => toggleVoice(msg.id, res.voiceSummary30s)}
                         alipayTrustCards={res.alipayTrustCards}
                         roleplayResult={res.roleplayResult}
@@ -2242,6 +2347,7 @@ export function AgentWorkspace() {
                         onSaveSnapshot={() => setSnapshotOpen(true)}
                         voiceSummary30s={res.voiceSummary30s}
                         isSpeaking={speakingId === msg.id}
+                        isVoiceLoading={loadingVoiceId === msg.id}
                         onToggleVoice={() => toggleVoice(msg.id, res.voiceSummary30s)}
                         alipayTrustCards={!res.auditBundle ? res.alipayTrustCards : []}
                         onConfirmTrustCard={handleConfirmTrustCard}
