@@ -6,6 +6,7 @@ import { StatuteCategory } from '../types';
 export const LAW_CORPUS_META = {
   totalLaws: 18,
   totalArticles: 511,
+  totalPrecedents: 12,
   sourceAttribution: 'whthomas/china-laws（MIT · 同步自国家法律法规数据库 flk.npc.gov.cn）',
   categories: [
     '押金与损耗',

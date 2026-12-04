@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, ExternalLink, Scale } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, Scale } from 'lucide-react';
 import { RealPrecedentCase } from '@/lib/types';
+import { copyToClipboard } from '@/lib/clipboard';
 
 interface RealPrecedentListProps {
   precedents: RealPrecedentCase[];
@@ -18,8 +19,17 @@ export function RealPrecedentList({
   title = '同类真实判例与官方执法参考',
 }: RealPrecedentListProps) {
   const [openId, setOpenId] = useState<string | null>(precedents[0]?.id ?? null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   if (!precedents || precedents.length === 0) return null;
+
+  const handleCopyCaseNumber = async (id: string, caseNumber: string) => {
+    const ok = await copyToClipboard(caseNumber);
+    if (ok) {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1600);
+    }
+  };
 
   return (
     <section
@@ -69,13 +79,28 @@ export function RealPrecedentList({
                 </button>
 
                 <div className="flex shrink-0 items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCaseNumber(item.id, item.caseNumber)}
+                    className="inline-flex items-center gap-0.5 font-mono text-[10.5px] font-medium text-ink-soft hover:text-persimmon-deep"
+                  >
+                    {copiedId === item.id ? (
+                      <>
+                        <Check className="h-3 w-3 text-forest" aria-hidden="true" /> 已复制
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" aria-hidden="true" /> 复制案号
+                      </>
+                    )}
+                  </button>
                   <a
                     href={item.sourceUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-0.5 font-mono text-[11px] font-medium text-forest underline underline-offset-2"
                   >
-                    查来源 <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    官方详情 <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
                   <button
                     type="button"

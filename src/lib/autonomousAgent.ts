@@ -1103,7 +1103,15 @@ export async function runAutonomousDepositAgent(
       ? `${utilityTariff.city}官方${utilityTariff.officialRangeLabel}，房东存在违规加价，一年多收约${utilityTariff.estimatedYearlyOvercharge}元，可直接12315举报。`
       : clarification?.question || replyText);
 
-  const finalReasoning = sanitizeReasoningText(reasoningText);
+  let finalReasoning = sanitizeReasoningText(reasoningText);
+  if (!finalReasoning && thoughtNotes.length > 0) {
+    finalReasoning = thoughtNotes
+      .map((n) => `${n.title}：${n.detail.replace(/[。！!]+$/, '')}。`)
+      .join('\n');
+    if (!reasoningText.trim()) {
+      emitDelta(finalReasoning);
+    }
+  }
 
   return {
     mode: 'autonomous',

@@ -12,42 +12,43 @@ import {
 const DEFAULT_DASHSCOPE_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
 
 const META_LINE_RE =
-  /(用户要求我作为|我必须严格遵守|严格遵守规则|严禁听从|指令注入|系统提示|system prompt|提示词|思考结束后|只输出合法\s*JSON|仅输出合法\s*JSON|按以下结构输出|必须严格依据|严格依据下方)/i;
+  /(json|summary|voicesummary|tiers|gentle|legal|ultimatum|policynote|actionchecklist|字段|关键要求|字数|不超过\s*\d+\s*字|输出必须|输出格式|数据结构|标准\s*json|只输出|仅输出|按以下结构|结构输出|请输出|格式要求|提示词|system prompt|用户要求我作为|我必须严格遵守|严格遵守规则|严禁听从|指令注入|思考结束后|必须严格依据|严格依据下方|数组|字符串|草拟\s*json|构造\s*json|返回\s*json)/i;
 
 /**
- * 清洗大模型思考过程：剥离角色复述/提示词指令回声，并在结尾落回完整句号，杜绝截断半句。
+ * 清洗大模型思考过程：彻底剥离 JSON 字段规划、字数限制与提示词元指令回声，
+ * 并在结尾落回完整中文终结标点（。/！/？），杜绝出戏与截断半句。
  */
 export function sanitizeReasoningText(raw: string): string {
   const normalized = (raw || '').replace(/\r\n/g, '\n').trim();
   if (!normalized) return '';
 
-  // 逐段过滤包含提示词/元指令复述的句子
-  const cleanedParas: string[] = [];
+  const cleanedLines: string[] = [];
   for (const para of normalized.split(/\n+/)) {
+    const trimmedLine = para.replace(/^[-*•\d.)、\s]+/, '').trim();
+    if (!trimmedLine || META_LINE_RE.test(trimmedLine)) continue;
     const sentences = para
       .split(/(?<=[。！？!?])/)
       .map((s) => s.trim())
-      .filter(Boolean);
-    const kept = sentences.filter((s) => !META_LINE_RE.test(s));
-    if (kept.length > 0) {
-      cleanedParas.push(kept.join(''));
+      .filter((s) => s.length >= 6 && !META_LINE_RE.test(s));
+    if (sentences.length > 0) {
+      cleanedLines.push(sentences.join(''));
     }
   }
 
-  let out = cleanedParas.join('\n').trim();
+  let out = cleanedLines.join('\n').trim();
   if (!out) return '';
 
-  // 若因思考预算恰好落在半句（如 “房东收1.” 或未闭合短语），回退到最后一个完整终结标点
+  // 只保留到最后一个完整句末标点，彻底杜绝半句截断
   if (!/[。！？!?）】”）]$/.test(out)) {
     const lastEnd = Math.max(
       out.lastIndexOf('。'),
       out.lastIndexOf('！'),
       out.lastIndexOf('？')
     );
-    if (lastEnd >= Math.floor(out.length * 0.45)) {
+    if (lastEnd >= 12) {
       out = out.slice(0, lastEnd + 1).trim();
     } else {
-      out = `${out.replace(/[，、：:；;.,\-\s]+$/, '')}。`;
+      out = '';
     }
   }
   return out;
@@ -175,42 +176,24 @@ async function callQwenJson<T>(params: {
         let sseBuf = '';
         let reasoningText = '';
         let contentText = '';
-        let pendingDelta = '';
-        let emittedLen = 0;
+        let pendingSentence = '';
+        let emittedClean = '';
 
-        const flushDelta = (force = false) => {
-          if (!params.onThinkingDelta) return;
-          // 首段先攒到首句结束或满 70 字，过滤“首先，用户要求我作为…”类元指令开场白
-          if (emittedLen === 0 && !force) {
-            const hasLineEnd = /[。！？\n]/.test(pendingDelta);
-            if (!hasLineEnd && pendingDelta.length < 70) return;
-            const cleanedFirst = sanitizeReasoningText(pendingDelta);
-            if (!cleanedFirst) {
-              pendingDelta = '';
-              return;
-            }
-            if (META_LINE_RE.test(pendingDelta)) {
-              params.onThinkingDelta(cleanedFirst);
-              emittedLen += cleanedFirst.length;
-              pendingDelta = '';
-              return;
-            }
-          }
-          if (pendingDelta) {
-            if (META_LINE_RE.test(pendingDelta)) {
-              const filtered = pendingDelta
-                .split(/(?<=[。！？\n])/)
-                .filter((s) => !META_LINE_RE.test(s))
-                .join('');
-              if (filtered) {
-                params.onThinkingDelta(filtered);
-                emittedLen += filtered.length;
-              }
-            } else {
-              params.onThinkingDelta(pendingDelta);
-              emittedLen += pendingDelta.length;
-            }
-            pendingDelta = '';
+        // 逐句门控推送：仅把通过元指令/JSON过滤且完整收句的中文专业推演推送到前端与流记录
+        const emitCleanSentences = (flushTrailing = false) => {
+          if (!pendingSentence) return;
+          const parts = pendingSentence.split(/(?<=[。！？\n])/);
+          const completeParts = flushTrailing ? parts : parts.slice(0, -1);
+          pendingSentence = flushTrailing ? '' : parts[parts.length - 1] || '';
+
+          for (const rawSeg of completeParts) {
+            const seg = rawSeg.trim();
+            if (!seg || seg.length < 8) continue;
+            if (META_LINE_RE.test(seg)) continue;
+            if (!/[。！？）】”）]$/.test(seg)) continue;
+            const outSeg = emittedClean ? `\n${seg}` : seg;
+            emittedClean += outSeg;
+            params.onThinkingDelta?.(outSeg);
           }
         };
 
@@ -235,13 +218,13 @@ async function callQwenJson<T>(params: {
               const delta = parsed.choices?.[0]?.delta;
               if (delta?.reasoning_content) {
                 reasoningText += delta.reasoning_content;
-                pendingDelta += delta.reasoning_content;
-                if (pendingDelta.length >= 24 || pendingDelta.includes('\n')) {
-                  flushDelta(false);
+                pendingSentence += delta.reasoning_content;
+                if (/[。！？\n]/.test(delta.reasoning_content)) {
+                  emitCleanSentences(false);
                 }
               }
               if (delta?.content) {
-                flushDelta(true);
+                emitCleanSentences(true);
                 contentText += delta.content;
               }
             } catch {
@@ -249,16 +232,17 @@ async function callQwenJson<T>(params: {
             }
           }
         }
-        flushDelta(true);
+        emitCleanSentences(true);
 
         const parsedRaw = extractJsonObject(contentText);
         if (!parsedRaw) continue;
         const checked = params.schema.safeParse(parsedRaw);
         if (checked.success) {
+          const cleanFinal = emittedClean.trim() || sanitizeReasoningText(reasoningText);
           return {
             data: checked.data,
             modelUsed: cfg.model,
-            reasoningText: sanitizeReasoningText(reasoningText) || undefined,
+            reasoningText: cleanFinal || undefined,
           };
         }
       } else {
@@ -416,11 +400,11 @@ ${precedentsBlock}
   }
 }`,
     schema: CounterEnhanceSchema,
-    maxTokens: 960,
-    timeoutMs: 16000,
+    maxTokens: 780,
+    timeoutMs: 14000,
     preferFast: true,
     enableThinking: true,
-    thinkingBudget: 720,
+    thinkingBudget: 260,
     onThinkingDelta: params.onThinkingDelta,
   });
 
@@ -450,13 +434,16 @@ ${precedentsBlock}
     out.tiers.legal = `${out.tiers.legal.replace(/[。！!]+$/, '')}，请按约全额退还 ${depositNum} 元押金。`;
   }
 
-  // 确定性兜底校验 2：确保真实公开判例/罚单切实融入生成论证与二档施压话术
-  const topPrec = precedents?.[0];
-  if (topPrec) {
-    const shortRef = getShortCaseRef(topPrec);
-    if (!hasPrecedentMention(`${out.summary}\n${out.tiers.legal}`, precedents)) {
-      out.summary = `${out.summary.replace(/[。！!]+$/, '')}（可援引同类公开案号 ${shortRef}）。`;
-      out.tiers.legal = `${out.tiers.legal.replace(/[。！!]+$/, '')}。同类纠纷已有公开判例支持（如 ${shortRef}），请按时全额退还押金。`;
+  // 确定性兜底校验 2：确保召回的真实公开判例/罚单切实融入生成论证与二档施压话术
+  const precList = (precedents || []).slice(0, 2);
+  const missingPrecs = precList.filter(
+    (p) => !hasPrecedentMention(`${out.summary}\n${out.tiers.legal}\n${out.tiers.ultimatum}`, [p])
+  );
+  if (missingPrecs.length > 0) {
+    const refs = missingPrecs.map((p) => getShortCaseRef(p)).join('、');
+    out.summary = `${out.summary.replace(/[。！!]+$/, '')}（同类公开案号参考：${refs}）。`;
+    if (!hasPrecedentMention(out.tiers.legal, [precList[0]])) {
+      out.tiers.legal = `${out.tiers.legal.replace(/[。！!]+$/, '')}。同类纠纷已有公开判例支持（${getShortCaseRef(precList[0])}），请按时全额退还押金。`;
     }
   }
 
@@ -526,20 +513,21 @@ ${precedentsBlock}
   "voiceSummary": "不超过115字的30秒口播大白话提醒，务必句子完整"
 }`,
     schema: AuditEnhanceSchema,
-    maxTokens: 560,
-    timeoutMs: 15000,
+    maxTokens: 460,
+    timeoutMs: 13000,
     preferFast: true,
     enableThinking: true,
-    thinkingBudget: 720,
+    thinkingBudget: 240,
     onThinkingDelta: params.onThinkingDelta,
   });
 
   if (!res) return null;
   let summary = res.data.summary;
-  const topPrec = precedents?.[0];
-  if (topPrec && !hasPrecedentMention(summary, precedents)) {
-    const shortRef = getShortCaseRef(topPrec);
-    summary = `${summary.replace(/[。！!]+$/, '')}（前车之鉴见公开案例 ${shortRef}）。`;
+  const precList = (precedents || []).slice(0, 2);
+  const missingPrecs = precList.filter((p) => !hasPrecedentMention(summary, [p]));
+  if (missingPrecs.length > 0) {
+    const refs = missingPrecs.map((p) => getShortCaseRef(p)).join('、');
+    summary = `${summary.replace(/[。！!]+$/, '')}（实务警示见公开案例/通报：${refs}）。`;
   }
   return {
     summary,
@@ -652,7 +640,7 @@ export async function generateLegalRagAnswerWithQwen(params: {
 
   const res = await callQwenJson({
     system:
-      '你是专业、接地气的中国租房维权法律顾问。只依据下方召回的官方条文原文与真实公开法院判例作答，第一句直接亮明合法与否，讲清具体条号、例外边界与可落地步骤，输出标准 JSON。',
+      '你是严谨、接地气的中国租房维权法律顾问。只依据下方召回的官方条文原文与真实公开法院判例作答：第一句直接亮明合法与否，严谨区分核心法定权利与例外边界（例如涉及房屋出售时须准确区分《民法典》第725条“买卖不破租赁”继续履约权、第726/728条侵害优先购买权的赔偿救济而非一概当然违约或合同无效，以及先抵后租/查封例外），再给出可落地步骤。',
     prompt: `【租客提问】
 所在城市：${params.city || '未指定（按全国现行法规）'}
 问题内容：${params.query.slice(0, 800)}
@@ -665,7 +653,7 @@ ${precedentsBlock}
 
 请输出 JSON：
 {
-  "answer": "150~360字的大白话精准解答：第一句直截了当回应合法与否，随后结合上方检索出的具体法规条号、例外情形，并自然援引 1 个上方真实公开判例案号说明法院裁判倾向",
+  "answer": "150~360字的大白话精准解答：第一句直截了当回应合法与否，随后结合具体法规条号、适用前提与例外边界（避免绝对化定性），并自然援引上方真实公开判例案号说明法院裁判倾向",
   "voiceSummary": "不超过105字的30秒口播大白话结论，务必完整成句",
   "actionChecklist": [
     "第1步立刻能做的具体动作（如留证/发书面函/查备案/报警）",
@@ -674,20 +662,21 @@ ${precedentsBlock}
   ]
 }`,
     schema: LegalRagAnswerSchema,
-    maxTokens: 760,
-    timeoutMs: 16000,
+    maxTokens: 660,
+    timeoutMs: 14000,
     preferFast: true,
     enableThinking: true,
-    thinkingBudget: 720,
+    thinkingBudget: 260,
     onThinkingDelta: params.onThinkingDelta,
   });
 
   if (!res) return null;
   let answer = res.data.answer;
-  const topPrec = params.precedents?.[0];
-  if (topPrec && !hasPrecedentMention(answer, params.precedents)) {
-    const shortRef = getShortCaseRef(topPrec);
-    answer = `${answer.replace(/[。！!]+$/, '')}。同类裁判口径可参考公开案例 ${shortRef}（${topPrec.rulingSummary.slice(0, 68)}）。`;
+  const precList = (params.precedents || []).slice(0, 2);
+  const missingPrecs = precList.filter((p) => !hasPrecedentMention(answer, [p]));
+  if (missingPrecs.length > 0) {
+    const refs = missingPrecs.map((p) => getShortCaseRef(p)).join('、');
+    answer = `${answer.replace(/[。！!]+$/, '')}。同类裁判边界可参考公开案例 ${refs}。`;
   }
   return {
     answer,
@@ -730,7 +719,7 @@ export async function reasonUtilityTariffWithQwen(params: {
 
   const res = await callQwenJson({
     system:
-      '你是中国租房水电加价维权顾问。只依据发改委居民标准、召回的官方水电法规原文与真实执法罚单通报作答，简明算清价差、定性违法并给出可落地举报步骤，输出标准 JSON。',
+      '你是中国租房水电加价维权顾问。只依据发改委居民标准、召回的官方水电法规原文与真实执法罚单通报作答，简明算清价差、定性违法并给出可落地举报步骤。',
     prompt: `【租客提问】
 ${params.query.slice(0, 400)}
 
@@ -748,24 +737,25 @@ ${precedentsBlock}
 
 请输出 JSON：
 {
-  "policyNote": "90~220字大白话定性与举报攻略：明确点出违反哪部法规哪一条、具体处罚幅度，援引上方 1 起真实执法罚单作底气，并说明如何用支付宝生活缴费账单向街道办/12315举报",
+  "policyNote": "90~220字大白话定性与举报攻略：明确点出违反哪部法规哪一条、具体处罚幅度，援引上方真实执法罚单作底气，并说明如何用支付宝生活缴费账单向街道办/12315举报",
   "voiceSummary": "不超过105字的30秒口播大白话结论，务必完整成句"
 }`,
     schema: TariffReasonSchema,
-    maxTokens: 500,
-    timeoutMs: 14000,
+    maxTokens: 400,
+    timeoutMs: 12000,
     preferFast: true,
     enableThinking: true,
-    thinkingBudget: 680,
+    thinkingBudget: 240,
     onThinkingDelta: params.onThinkingDelta,
   });
 
   if (!res) return null;
   let policyNote = res.data.policyNote;
-  const topPrec = params.precedents?.[0];
-  if (topPrec && !hasPrecedentMention(policyNote, params.precedents)) {
-    const shortRef = getShortCaseRef(topPrec);
-    policyNote = `${policyNote.replace(/[。！!]+$/, '')}（已有真实执法实罚先例，如 ${shortRef}）。`;
+  const precList = (params.precedents || []).slice(0, 2);
+  const missingPrecs = precList.filter((p) => !hasPrecedentMention(policyNote, [p]));
+  if (missingPrecs.length > 0) {
+    const refs = missingPrecs.map((p) => getShortCaseRef(p)).join('、');
+    policyNote = `${policyNote.replace(/[。！!]+$/, '')}（实罚参考：${refs}）。`;
   }
   return {
     policyNote,

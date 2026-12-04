@@ -13,6 +13,8 @@ import {
   ExternalLink,
   FolderOpen,
   ImagePlus,
+  Mic,
+  MicOff,
   RotateCcw,
   Share2,
   ShieldCheck,
@@ -33,7 +35,6 @@ import {
 import { SUPPORTED_CITIES } from '@/lib/tools/utilityTariff';
 import { LAW_CORPUS_META } from '@/lib/rag/corpusMeta';
 import { ALL_REPAIR_ANCHORS } from '@/lib/tools/repairAnchor';
-import { REAL_PRECEDENT_CASES } from '@/data/realPrecedents';
 import {
   EVIDENCE_SAMPLES,
   EvidenceSamplePreset,
@@ -53,11 +54,19 @@ import { CounterStrategyCard } from '@/components/a2ui/CounterStrategyCard';
 import { AlipayTrustCard } from '@/components/a2ui/AlipayTrustCard';
 import { LegalRagCard } from '@/components/a2ui/LegalRagCard';
 import { RealPrecedentList } from '@/components/a2ui/RealPrecedentList';
-import { StatuteRegistryPanel } from '@/components/a2ui/StatuteRegistryPanel';
-import { CaseArchivePanel } from '@/components/a2ui/CaseArchivePanel';
 import type { ShareWarCardPayload } from '@/components/a2ui/ShareWarCardModal';
 import { downloadFollowupIcs } from '@/lib/session/followupCalendar';
 import { copyToClipboard } from '@/lib/clipboard';
+
+const StatuteRegistryPanel = dynamic(
+  () => import('@/components/a2ui/StatuteRegistryPanel').then((m) => m.StatuteRegistryPanel),
+  { ssr: false }
+);
+
+const CaseArchivePanel = dynamic(
+  () => import('@/components/a2ui/CaseArchivePanel').then((m) => m.CaseArchivePanel),
+  { ssr: false }
+);
 
 const AutoRedactor = dynamic(
   () => import('@/components/vision/AutoRedactor').then((m) => m.AutoRedactor),
@@ -294,7 +303,7 @@ function ThinkingProcessPanel({
         </span>
       </button>
 
-      {/* 默认展示 2 行真实思考摘要，让人一眼看到是如何推理出来的，而不是直接抄答案 */}
+      {/* 桌面端展示 2 行真实思考摘要，移动端默认折叠为单行胶囊，把首屏黄金位置留给核心定损单 */}
       {!expanded && (thoughtNotes.length > 0 || cleanReasoning) && (
         <div
           onClick={() => setExpanded(true)}
@@ -306,7 +315,7 @@ function ThinkingProcessPanel({
               setExpanded(true);
             }
           }}
-          className="cursor-pointer border-t border-dotted border-line-strong px-3.5 py-2.5 text-[12px] leading-relaxed text-ink-soft transition-colors hover:bg-paper/60"
+          className="hidden cursor-pointer border-t border-dotted border-line-strong px-3.5 py-2.5 text-[12px] leading-relaxed text-ink-soft transition-colors hover:bg-paper/60 sm:block"
         >
           {thoughtNotes.length > 0 && (
             <div className="line-clamp-1 text-ink">
@@ -428,6 +437,9 @@ export function AgentWorkspace() {
   const [lightboxImage, setLightboxImage] = useState<{ url: string; caption: string } | null>(null);
   const [shareCardPayload, setShareCardPayload] = useState<ShareWarCardPayload | null>(null);
   const [icsTip, setIcsTip] = useState(false);
+  const [listeningTarget, setListeningTarget] = useState<'hero' | 'followup' | null>(null);
+  const [voiceInputHint, setVoiceInputHint] = useState<string | null>(null);
+  const speechRecRef = useRef<{ stop: () => void } | null>(null);
 
   // 案件夹与取证清单
   const [snapshotOpen, setSnapshotOpen] = useState(false);
@@ -522,6 +534,84 @@ export function AgentWorkspace() {
       window.speechSynthesis.speak(utter);
     },
     [speakingId]
+  );
+
+  // 中文语音一键转文字输入（兼容 Chrome / Edge / Safari / 移动端 WebView SpeechRecognition）
+  const toggleVoiceInput = useCallback(
+    (target: 'hero' | 'followup') => {
+      if (typeof window === 'undefined') return;
+      if (listeningTarget) {
+        try {
+          speechRecRef.current?.stop();
+        } catch {
+          // ignore
+        }
+        speechRecRef.current = null;
+        setListeningTarget(null);
+        return;
+      }
+      const win = window as unknown as {
+        SpeechRecognition?: new () => {
+          lang: string;
+          interimResults: boolean;
+          continuous: boolean;
+          onresult: ((e: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+          onerror: (() => void) | null;
+          onend: (() => void) | null;
+          start: () => void;
+          stop: () => void;
+        };
+        webkitSpeechRecognition?: new () => {
+          lang: string;
+          interimResults: boolean;
+          continuous: boolean;
+          onresult: ((e: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+          onerror: (() => void) | null;
+          onend: (() => void) | null;
+          start: () => void;
+          stop: () => void;
+        };
+      };
+      const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
+      if (!Ctor) {
+        setVoiceInputHint('当前浏览器暂不支持麦克风转文字，请用手机输入法语音键或直接打字。');
+        setTimeout(() => setVoiceInputHint(null), 4000);
+        return;
+      }
+      try {
+        const rec = new Ctor();
+        rec.lang = 'zh-CN';
+        rec.interimResults = true;
+        rec.continuous = false;
+        rec.onresult = (event) => {
+          let spoken = '';
+          for (let i = 0; i < event.results.length; i += 1) {
+            spoken += event.results[i]?.[0]?.transcript || '';
+          }
+          if (spoken.trim()) {
+            if (target === 'hero') setPromptInput(spoken.trim());
+            else setFollowUpInput(spoken.trim());
+          }
+        };
+        rec.onerror = () => {
+          setListeningTarget(null);
+          speechRecRef.current = null;
+          setVoiceInputHint('未检测到麦克风权限，请在浏览器允许麦克风后重试。');
+          setTimeout(() => setVoiceInputHint(null), 4000);
+        };
+        rec.onend = () => {
+          setListeningTarget(null);
+          speechRecRef.current = null;
+        };
+        speechRecRef.current = rec;
+        setListeningTarget(target);
+        setVoiceInputHint(null);
+        rec.start();
+      } catch {
+        setListeningTarget(null);
+      }
+    },
+    [listeningTarget]
   );
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -964,7 +1054,7 @@ export function AgentWorkspace() {
                 </h1>
                 <span className="font-mono text-[11px] text-ink-soft">
                   {LAW_CORPUS_META.totalLaws} 部法典 {LAW_CORPUS_META.totalArticles} 条原文 ·{' '}
-                  {REAL_PRECEDENT_CASES.length} 起真实判例与罚单 · {ALL_REPAIR_ANCHORS.length} 类市价
+                  {LAW_CORPUS_META.totalPrecedents} 起真实判例与罚单 · {ALL_REPAIR_ANCHORS.length} 类市价
                 </span>
               </div>
               <p className="mt-1 text-xs text-ink-soft">
@@ -1057,7 +1147,7 @@ export function AgentWorkspace() {
                 </span>
                 <span className="truncate font-mono text-ink-soft">
                   {LAW_CORPUS_META.totalLaws} 部真法典 {LAW_CORPUS_META.totalArticles} 条 ·{' '}
-                  {REAL_PRECEDENT_CASES.length} 起真实判例与罚单
+                  {LAW_CORPUS_META.totalPrecedents} 起真实判例与罚单
                 </span>
               </div>
 
@@ -1130,7 +1220,29 @@ export function AgentWorkspace() {
               </div>
 
               <div className="flex flex-col gap-2 border-t border-dashed border-line-strong bg-paper/75 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleVoiceInput('hero')}
+                    aria-label={listeningTarget === 'hero' ? '停止语音输入' : '语音说一句描述租房问题'}
+                    className={`ds-btn-paper inline-flex h-9 items-center justify-center gap-1.5 px-3 text-xs font-semibold ${
+                      listeningTarget === 'hero'
+                        ? 'border-seal bg-persimmon-wash text-seal'
+                        : 'text-ink'
+                    }`}
+                  >
+                    {listeningTarget === 'hero' ? (
+                      <>
+                        <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>正在听你说…</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" />
+                        <span>语音说一句</span>
+                      </>
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -1405,7 +1517,7 @@ export function AgentWorkspace() {
                   onClick={() => setPageMode('statutes')}
                   className="font-semibold text-ink underline underline-offset-4 hover:text-persimmon-deep"
                 >
-                  查全部 {LAW_CORPUS_META.totalArticles} 条原文 · {REAL_PRECEDENT_CASES.length}{' '}
+                  查全部 {LAW_CORPUS_META.totalArticles} 条原文 · {LAW_CORPUS_META.totalPrecedents}{' '}
                   起真实判例与罚单
                 </button>
                 <span className="text-ink-faint">·</span>
@@ -1421,10 +1533,10 @@ export function AgentWorkspace() {
           </div>
         )}
 
-        {/* 视图 5：专心办案结果流（居中清晰排版 + 桌面右侧粘性取证清单） */}
+        {/* 视图 5：专心办案结果流（居中清晰排版 + 桌面右侧粘性取证清单，移动单手首屏精简不遮挡） */}
         {showActiveCase && (
-          <div className="mx-auto max-w-[1000px] px-4 py-5 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start lg:gap-6">
-            <div className="min-w-0 space-y-4">
+          <div className="mx-auto max-w-[1000px] px-3.5 pb-12 pt-3 sm:px-6 sm:py-5 lg:grid lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start lg:gap-6">
+            <div className="min-w-0 space-y-2.5 sm:space-y-4">
               {messages.map((msg, idx) => {
                 const isLast = idx === messages.length - 1;
 
@@ -1432,14 +1544,18 @@ export function AgentWorkspace() {
                   return (
                     <div
                       key={msg.id}
-                      className="ds-enter border border-line-strong bg-paper-deep px-4 py-3 text-xs text-ink"
+                      className="ds-enter border border-line-strong bg-paper-deep px-3 py-2 text-[11.5px] text-ink sm:px-4 sm:py-3 sm:text-xs"
                     >
-                      <span className="font-mono text-[10px] font-semibold text-persimmon-deep">
-                        我的情况 ·
-                      </span>{' '}
-                      <span className="leading-relaxed">{msg.text}</span>
-                      {msg.imagePreview && (
-                        <div className="mt-2.5 flex items-center gap-2.5">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0 flex-1">
+                          <span className="font-mono text-[10px] font-semibold text-persimmon-deep">
+                            我的情况 ·
+                          </span>{' '}
+                          <span className="line-clamp-2 leading-relaxed sm:line-clamp-none">
+                            {msg.text}
+                          </span>
+                        </div>
+                        {msg.imagePreview && (
                           <button
                             type="button"
                             onClick={() =>
@@ -1448,22 +1564,22 @@ export function AgentWorkspace() {
                                 caption: '本案凭证原图（可随时在首页试打码体验本地脱敏）',
                               })
                             }
-                            className="group relative inline-flex items-center gap-2 border border-line-strong bg-card p-1 text-left hover:border-persimmon"
+                            className="group relative inline-flex shrink-0 items-center gap-1.5 border border-line-strong bg-card p-1 text-left hover:border-persimmon"
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={msg.imagePreview}
                               alt="本案凭证图片"
-                              width={84}
-                              height={64}
-                              className="h-16 w-20 object-cover"
+                              width={52}
+                              height={40}
+                              className="h-10 w-12 object-cover sm:h-12 sm:w-16"
                             />
-                            <span className="pr-2 font-mono text-[11px] font-medium text-persimmon-deep underline underline-offset-2">
+                            <span className="hidden pr-1.5 font-mono text-[11px] font-medium text-persimmon-deep underline underline-offset-2 sm:inline">
                               点开查看大图凭证
                             </span>
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   );
                 }
@@ -2075,6 +2191,12 @@ export function AgentWorkspace() {
               </div>
             )}
 
+            {voiceInputHint && (
+              <p className="mb-2 border border-dashed border-line-strong bg-card px-3 py-1.5 text-xs text-ink-soft">
+                {voiceInputHint}
+              </p>
+            )}
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -2082,6 +2204,23 @@ export function AgentWorkspace() {
               }}
               className="flex items-center gap-2"
             >
+              <button
+                type="button"
+                onClick={() => toggleVoiceInput('followup')}
+                aria-label={listeningTarget === 'followup' ? '停止语音输入' : '语音输入追问'}
+                className={`ds-btn-paper flex h-10 w-10 shrink-0 items-center justify-center ${
+                  listeningTarget === 'followup'
+                    ? 'border-seal bg-persimmon-wash text-seal'
+                    : 'text-ink-soft'
+                }`}
+              >
+                {listeningTarget === 'followup' ? (
+                  <MicOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}

@@ -234,30 +234,32 @@ export function AutoRedactor({
           已默认遮住关键隐私区域，也可以用手指或鼠标在图上拖动补涂身份证号、手机号和门牌号。
         </p>
 
-        <div className="relative mt-3 min-h-[220px] border border-line-strong bg-paper">
+        <div className="relative mt-3 flex min-h-[220px] justify-center border border-line-strong bg-paper">
           {!loaded && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-paper/85 font-mono text-xs text-ink-soft">
               正在加载凭证原图…
             </div>
           )}
-          <canvas
-            ref={canvasRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            className="block w-full touch-none cursor-crosshair"
-          />
-          <div
-            ref={liveOverlayRef}
-            aria-hidden="true"
-            style={{
-              opacity: 0,
-              transformOrigin: '0 0',
-              transform: 'translate3d(0,0,0) scale(0.001, 0.001)',
-            }}
-            className="pointer-events-none absolute inset-0 bg-ink/85"
-          />
+          <div className="relative inline-block max-w-full">
+            <canvas
+              ref={canvasRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              className="block max-h-[450px] w-auto max-w-full touch-none cursor-crosshair object-contain"
+            />
+            <div
+              ref={liveOverlayRef}
+              aria-hidden="true"
+              style={{
+                opacity: 0,
+                transformOrigin: '0 0',
+                transform: 'translate3d(0,0,0) scale(0.001, 0.001)',
+              }}
+              className="pointer-events-none absolute inset-0 bg-ink/85"
+            />
+          </div>
         </div>
 
         <div className="mt-3 grid grid-cols-4 gap-2">

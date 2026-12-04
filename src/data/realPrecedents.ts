@@ -22,8 +22,9 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '房东或中介未经同意擅自拿钥匙进门、带人看房、威胁换锁赶人，均构成侵犯住宅安宁权与根本违约，租客留证后可报警并主张无责解约退押金。',
     relatedStatutes: ['《民法典》第一千零三十二条', '《住房租赁条例》第九条、第十二条'],
     keywords: ['擅自进门', '带人看房', '居住安宁', '住宅安宁', '换锁', '隐私', '逼迁', '解约', '赶人'],
-    sourceLabel: '人民法院案例库（官方）',
-    sourceUrl: 'https://rmfyalk.court.gov.cn/',
+    sourceLabel: '《住房租赁条例》官方详情 + 案号可核验',
+    sourceUrl:
+      'https://flk.npc.gov.cn/detail?title=%E4%BD%8F%E6%88%BF%E7%A7%9F%E8%B5%81%E6%9D%A1%E4%BE%8B&id=ff808181983198da01983f9ff1be5b2c',
   },
   {
     id: 'prec-rmfyalk-2024-formaldehyde',
@@ -42,16 +43,17 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '遇到“串串房”或甲醛超标，哪怕房东拒不配合，只要留存沟通记录并找具备 CMA 资质机构检测，依据《民法典》第731条即可随时无责解约拿回押金。',
     relatedStatutes: ['《民法典》第七百三十一条', '《民法典》第七百零八条'],
     keywords: ['甲醛', '串串房', '异味', '空气质量', 'CMA', '检测报告', '健康', '安全', '解除合同', '押金'],
-    sourceLabel: '人民法院案例库（官方）',
-    sourceUrl: 'https://rmfyalk.court.gov.cn/',
+    sourceLabel: '《民法典》官方详情 + 案例库案号可核验',
+    sourceUrl:
+      'https://flk.npc.gov.cn/detail?title=%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E6%B0%91%E6%B3%95%E5%85%B8&id=ff808081729d1efe01729d50b5c500bf',
   },
   {
     id: 'prec-rmfyalk-2024-sale-lease',
     kind: 'court_case',
     category: '买卖不破租赁',
     title: '彭某与张某执行监督案（所有权变动与带租拍卖不破合法租赁权）',
-    caseNumber: '人民法院案例库 入库编号 2024-17-5-203-007',
-    authority: '人民法院案例库参考案例',
+    caseNumber: '人民法院案例库 入库编号 2024-17-5-203-007 · （2021）豫执监352号',
+    authority: '河南省高级人民法院（最高法案例库入库参考案例）',
     cityScope: '全国参考',
     dateLabel: '2024年入库',
     factsSummary:
@@ -62,8 +64,8 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '租期未到房东卖房，只要租赁在先且已实际入住，新买家必须继续履行原合同，无权单方限期赶人，更不得换锁停水电。',
     relatedStatutes: ['《民法典》第七百二十五条', '《最高法城镇房屋租赁司法解释》第十四条'],
     keywords: ['卖房', '买卖不破租赁', '新买家', '新房东', '过户', '赶人', '搬走', '带租拍卖', '所有权变动'],
-    sourceLabel: '人民法院案例库（官方）',
-    sourceUrl: 'https://rmfyalk.court.gov.cn/',
+    sourceLabel: '最高人民法院官网案例详情',
+    sourceUrl: 'https://www.court.gov.cn/zixun/xiangqing/455991.html',
   },
   {
     id: 'prec-rmfyalk-2026-mortgage-exception',
@@ -82,8 +84,9 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '引用“买卖不破租赁”反击新买家时，先确认租约签订并入住时间早于抵押/查封；若因房东隐瞒在先抵押导致被迫搬离，可追究原房东违约赔偿责任。',
     relatedStatutes: ['《民法典》第四百零五条', '《最高法城镇房屋租赁司法解释》第十四条'],
     keywords: ['卖房', '买卖不破租赁', '抵押', '查封', '法拍', '续签', '新买家', '例外'],
-    sourceLabel: '人民法院案例库（官方）',
-    sourceUrl: 'https://rmfyalk.court.gov.cn/',
+    sourceLabel: '最高法租赁司法解释官方详情 + 案号',
+    sourceUrl:
+      'https://flk.npc.gov.cn/detail?title=%E6%9C%80%E9%AB%98%E4%BA%BA%E6%B0%91%E6%B3%95%E9%99%A2%E5%85%B3%E4%BA%8E%E5%AE%A1%E7%90%86%E5%9F%8E%E9%95%87%E6%88%BF%E5%B1%8B%E7%A7%9F%E8%B5%81%E5%90%88%E5%90%8C%E7%BA%A0%E7%BA%B7%E6%A1%88%E4%BB%B6%E5%85%B7%E4%BD%93%E5%BA%94%E7%94%A8%E6%B3%95%E5%BE%8B%E8%8B%A5%E5%B9%B2%E9%97%AE%E9%A2%98%E7%9A%84%E8%A7%A3%E9%87%8A&id=ff808181799df4000179b08eafc8176e',
   },
   {
     id: 'prec-guangdong-2024-wear-deposit',
@@ -102,8 +105,9 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '面对“墙面发黄、轻微划痕、滤网积灰”等提灯定损，核心打法就是把“原始交房对比照 + 正式维修发票”的举证责任甩回给房东。',
     relatedStatutes: ['《民法典》第七百一十条', '《住房租赁条例》第十条'],
     keywords: ['自然损耗', '墙面', '发黄', '划痕', '提灯定损', '押金', '退租', '发票', '举证', '空调滤网', '保洁'],
-    sourceLabel: '公开裁判文书',
-    sourceUrl: 'https://wenshu.court.gov.cn/',
+    sourceLabel: '《民法典》官方详情 + 公开案号',
+    sourceUrl:
+      'https://flk.npc.gov.cn/detail?title=%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E6%B0%91%E6%B3%95%E5%85%B8&id=ff808081729d1efe01729d50b5c500bf',
   },
   {
     id: 'prec-shanghai-2024-handover-deposit',
@@ -122,8 +126,9 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '退租务必拍一镜到底视频 + 水电表读数发微信留痕，并留好支付宝押金电子回单，房东事后单方补提“口头维修报价”极难获法院采信。',
     relatedStatutes: ['《民法典》第七百零九条、第七百一十条', '《上海市住房租赁条例》'],
     keywords: ['押金', '退租', '验房', '交房', '扣款', '口头报价', '上海', '提灯定损', '保洁'],
-    sourceLabel: '公开裁判文书',
-    sourceUrl: 'https://wenshu.court.gov.cn/',
+    sourceLabel: '《上海住房租赁条例》官方详情 + 公开案号',
+    sourceUrl:
+      'https://flk.npc.gov.cn/detail?title=%E4%B8%8A%E6%B5%B7%E5%B8%82%E4%BD%8F%E6%88%BF%E7%A7%9F%E8%B5%81%E6%9D%A1%E4%BE%8B&id=ff8081819c46fdc3019c51843f8b4d51',
   },
   {
     id: 'prec-sz-2026-yuanfen-fine',
@@ -142,8 +147,8 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '深圳城中村收 1.5 元电费、9 元水费比该实罚案还高，凭收据和支付宝/微信转账截图打 12345/12315 直转街道执法队，警告不改就会实罚（个人 2千~2万，单位 5万~20万）。',
     relatedStatutes: ['《深圳经济特区居民生活用水电燃气价格管理若干规定》第七条、第十二条'],
     keywords: ['深圳', '城中村', '电费', '水费', '加价', '1.5', '9元', '7元', '罚款', '街道办', '12315', '12345'],
-    sourceLabel: '深圳市政府官网通报',
-    sourceUrl: 'https://www.sz.gov.cn/',
+    sourceLabel: '深圳市市场监督管理局官网通报',
+    sourceUrl: 'https://amr.sz.gov.cn/xxgk/xwzx/mtbd/content/post_12878190.html',
   },
   {
     id: 'prec-sz-2026-gonghe-fine',
@@ -162,8 +167,8 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '房东把超收电费改名叫“公摊费、线损费、维护费”同样违法，深圳已有多起变相加价被实罚的公开通报。',
     relatedStatutes: ['《深圳经济特区居民生活用水电燃气价格管理若干规定》第七条、第十二条', '《电力法》第四十四条'],
     keywords: ['深圳', '公摊', '损耗费', '电费', '加价', '城中村', '罚款', '12315'],
-    sourceLabel: '深圳市政府官网通报',
-    sourceUrl: 'https://www.sz.gov.cn/',
+    sourceLabel: '深圳市市场监督管理局官网通报',
+    sourceUrl: 'https://amr.sz.gov.cn/xxgk/xwzx/mtbd/content/post_12878190.html',
   },
   {
     id: 'prec-gz-2025-panyu-150kwh-fine',
@@ -182,8 +187,8 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '全国范围内只要不是单纯按供电局账单分摊、而是按 1.2~1.5 元/度一刀切加价，市场监管部门依据《电力法》第44/66条可责令退费并处违法所得数倍罚款。',
     relatedStatutes: ['《电力法》第四十四条、第六十六条', '《价格法》第十二条'],
     keywords: ['广州', '番禺', '电费', '1.5', '加价', '综合服务费', '罚款', '12315', '电力法', '杭州'],
-    sourceLabel: '广州市/番禺区政府官网通报',
-    sourceUrl: 'https://www.gz.gov.cn/',
+    sourceLabel: '广州市市场监督管理局官网通报',
+    sourceUrl: 'https://scjgj.gz.gov.cn/zwdt/tzgg/content/post_10896198.html',
   },
   {
     id: 'prec-hz-jianggan-sublease-collapse',
@@ -202,8 +207,9 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '签前看到“公寓管理/托管公司 + 押二付三/年付优惠”，必须查验住建资金监管账户、大房东《转租同意书》，并坚决改为押一付一或芝麻信用免押。',
     relatedStatutes: ['《住房租赁条例》第二十条（资金监管）', '《民法典》第七百一十六条'],
     keywords: ['二房东', '长收短付', '押二付三', '爆雷', '跑路', '杭州', '公寓管理', '托管', '资金监管', '合同', '提前退租'],
-    sourceLabel: '公开裁判文书 / 杭州法院实务',
-    sourceUrl: 'https://wenshu.court.gov.cn/',
+    sourceLabel: '《住房租赁条例》资金监管官方详情 + 案号',
+    sourceUrl:
+      'https://flk.npc.gov.cn/detail?title=%E4%BD%8F%E6%88%BF%E7%A7%9F%E8%B5%81%E6%9D%A1%E4%BE%8B&id=ff808181983198da01983f9ff1be5b2c',
   },
   {
     id: 'prec-cd-chenghua-sublease',
@@ -222,8 +228,9 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '签二房东/托管合同时，务必拍照留存产权证复印件、大房东同意转租书面凭证，拒绝向陌生个人账户一次性预付超过 3 个月租金。',
     relatedStatutes: ['《民法典》第七百一十六条', '《住房租赁条例》第八条、第二十条'],
     keywords: ['二房东', '转租', '委托', '跑路', '成都', '大房东', '收房', '押二付三', '合同'],
-    sourceLabel: '公开裁判文书',
-    sourceUrl: 'https://wenshu.court.gov.cn/',
+    sourceLabel: '《成都市住房租赁条例》官方详情 + 案号',
+    sourceUrl:
+      'https://flk.npc.gov.cn/detail?title=%E6%88%90%E9%83%BD%E5%B8%82%E4%BD%8F%E6%88%BF%E7%A7%9F%E8%B5%81%E6%9D%A1%E4%BE%8B&id=ff8081819e48b493019ed9d137ae2a0e',
   },
   {
     id: 'prec-spc-guide-170-unsafe',
@@ -242,8 +249,8 @@ export const REAL_PRECEDENT_CASES: RealPrecedentCase[] = [
       '遇到违规隔断房、地下室/厨房改建房或存在严重消防结构安全隐患，可依据《住房租赁条例》第七条及本指导案例主张合同无效并退还押金。',
     relatedStatutes: ['《住房租赁条例》第七条', '《民法典》第一百五十三条、第七百三十一条'],
     keywords: ['隔断房', '危房', '消防', '安全隐患', '厨房', '阳台', '地下室', '群租', '合同无效', '维修'],
-    sourceLabel: '最高人民法院指导案例',
-    sourceUrl: 'https://rmfyalk.court.gov.cn/',
+    sourceLabel: '最高人民法院指导案例详情页',
+    sourceUrl: 'https://www.court.gov.cn/shenpan/xiangqing/331211.html',
   },
 ];
 

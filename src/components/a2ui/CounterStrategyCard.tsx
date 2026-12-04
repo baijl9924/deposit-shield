@@ -16,6 +16,7 @@ import { AlipayTrustCardData, CounterBundle, RoleplayResult } from '@/lib/types'
 import { copyToClipboard } from '@/lib/clipboard';
 import { getClientFingerprint } from '@/lib/clientIdentity';
 import { downloadFollowupIcs } from '@/lib/session/followupCalendar';
+import { saveSnapshotLocal } from '@/lib/session/resumeSnapshot';
 import { AlipayTrustCard } from './AlipayTrustCard';
 
 type CounterTabKey = 'scripts' | 'breakdown' | 'ticket' | 'roleplay';
@@ -74,6 +75,11 @@ export function CounterStrategyCard({
   const [deadline, setDeadline] = useState<string>('今晚 20:00');
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [receiptNo, setReceiptNo] = useState<string>(bundle.suggestedSnapshot.complaint_receipt_no || '');
+  const [complaintStatus, setComplaintStatus] = useState<'draft' | 'submitted' | 'mediating' | 'resolved'>(
+    bundle.suggestedSnapshot.complaint_status || 'draft'
+  );
+  const [receiptSaved, setReceiptSaved] = useState(false);
   const [roleplayInput, setRoleplayInput] = useState('');
   const [roleplayLog, setRoleplayLog] = useState<
     Array<{ role: 'user' | 'landlord'; text: string; eval?: RoleplayResult }>
@@ -608,6 +614,83 @@ export function CounterStrategyCard({
               <pre className="mt-2 whitespace-pre-wrap border border-dashed border-line-strong bg-paper p-3 font-sans text-xs leading-relaxed text-ink">
                 {liveTicketDraft}
               </pre>
+            </div>
+
+            {/* 12345 / 12315 受理编号回写与进度追踪闭环 */}
+            <div className="border-t border-dashed border-line-strong pt-3.5 text-xs">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="font-serif font-bold text-ink">
+                  12345 / 12315 受理编号回写与办结追踪
+                </span>
+                <span className="font-mono text-[10.5px] text-ink-soft">自动同步本机案件夹</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { key: 'draft', label: '待提交' },
+                    { key: 'submitted', label: '已提交工单' },
+                    { key: 'mediating', label: '住建/市监核查中' },
+                    { key: 'resolved', label: '已追回押金' },
+                  ] as const
+                ).map((st) => (
+                  <button
+                    key={st.key}
+                    type="button"
+                    onClick={() => setComplaintStatus(st.key)}
+                    className={`ds-pressable border px-2.5 py-1 text-[11px] font-medium ${
+                      complaintStatus === st.key
+                        ? 'border-ink bg-ink text-card font-bold'
+                        : 'border-line-strong bg-paper text-ink-soft'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 flex gap-2">
+                <input
+                  type="text"
+                  value={receiptNo}
+                  onChange={(e) => setReceiptNo(e.target.value)}
+                  placeholder="粘贴 12345 / 12315 受理单号（如 HZ12345-2026...）"
+                  className="min-h-[36px] flex-1 border border-line-strong bg-paper px-2.5 font-mono text-xs text-ink outline-none focus:border-persimmon focus:bg-card"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const now = new Date();
+                    const stamp = `${now.getMonth() + 1}月${now.getDate()}日 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                    const statusLabel =
+                      complaintStatus === 'resolved'
+                        ? '已追回押金'
+                        : complaintStatus === 'mediating'
+                        ? '住建/市监核查中'
+                        : complaintStatus === 'submitted'
+                        ? '已提交 12345/12315 工单'
+                        : '已登记工单草稿';
+                    saveSnapshotLocal({
+                      ...bundle.suggestedSnapshot,
+                      deposit: safeDeposit,
+                      claimed_deduction: safeClaimed,
+                      complaint_receipt_no: receiptNo.trim() || undefined,
+                      complaint_status: complaintStatus,
+                      timeline: [
+                        {
+                          date: `工单回写 · ${stamp}`,
+                          action: `${statusLabel}${receiptNo.trim() ? `（受理号：${receiptNo.trim()}）` : ''}`,
+                        },
+                        ...(bundle.suggestedSnapshot.timeline || []),
+                      ],
+                      updated_at: now.toISOString(),
+                    });
+                    setReceiptSaved(true);
+                    setTimeout(() => setReceiptSaved(false), 2200);
+                  }}
+                  className="ds-btn-ink min-h-[36px] shrink-0 px-3 text-xs font-semibold"
+                >
+                  {receiptSaved ? '✓ 已回写案卷' : '回写至案件夹'}
+                </button>
+              </div>
             </div>
 
             {alipayTrustCards.length > 0 ? (

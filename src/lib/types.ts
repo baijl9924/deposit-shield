@@ -163,6 +163,8 @@ export interface ResumeSnapshot {
   key_facts: string[];
   last_strategy: string;
   next_action: string;
+  complaint_receipt_no?: string;
+  complaint_status?: 'draft' | 'submitted' | 'mediating' | 'resolved';
   timeline?: TimelineEntry[];
   updated_at: string;
 }
