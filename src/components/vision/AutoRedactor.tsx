@@ -28,7 +28,7 @@ export function AutoRedactor({ imageSrc, onConfirm, onCancel }: AutoRedactorProp
   const liveOverlayRef = useRef<HTMLDivElement | null>(null);
 
   const [masks, setMasks] = useState<MaskRect[]>([
-    { x: 0.08, y: 0.12, w: 0.84, h: 0.13, label: '已遮盖抬头隐私区（身份证 / 手机 / 门牌）' },
+    { x: 0.1, y: 0.15, w: 0.805, h: 0.12, label: '已遮盖抬头隐私区（身份证 / 手机 / 门牌）' },
   ]);
   const [loaded, setLoaded] = useState(false);
   const [estimatedKb, setEstimatedKb] = useState<number | null>(null);
@@ -206,7 +206,7 @@ export function AutoRedactor({ imageSrc, onConfirm, onCancel }: AutoRedactorProp
             onClick={() =>
               setMasks((prev) => [
                 ...prev,
-                { x: 0.08, y: 0.12, w: 0.84, h: 0.13, label: '已遮盖抬头隐私区' },
+                { x: 0.1, y: 0.15, w: 0.805, h: 0.12, label: '已遮盖抬头隐私区' },
               ])
             }
             className="ds-btn-paper inline-flex min-h-[36px] items-center justify-center gap-1 px-2 text-xs font-medium"
@@ -219,7 +219,7 @@ export function AutoRedactor({ imageSrc, onConfirm, onCancel }: AutoRedactorProp
             onClick={() =>
               setMasks((prev) => [
                 ...prev,
-                { x: 0.08, y: 0.85, w: 0.84, h: 0.1, label: '已遮盖签字栏' },
+                { x: 0.1, y: 0.84, w: 0.805, h: 0.095, label: '已遮盖签字栏' },
               ])
             }
             className="ds-btn-paper inline-flex min-h-[36px] items-center justify-center gap-1 px-2 text-xs font-medium"

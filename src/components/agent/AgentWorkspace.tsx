@@ -378,7 +378,7 @@ export function AgentWorkspace() {
     setPendingContractText(SAMPLE_CONTRACT_TEXT);
     setCity('杭州');
     setPageMode('home');
-    setRawImageForRedact('/samples/sample-contract.svg');
+    setRawImageForRedact('/samples/sample-contract.jpg');
   };
 
   const resetToHome = useCallback(() => {
@@ -1029,7 +1029,7 @@ export function AgentWorkspace() {
                       '刚看中杭州朝晖一套房，帮我审一下这份合同，查查甲方公司风险和水电加价，顺便整理支付宝电子回单证据清单，再带我练一轮怎么跟房东谈。',
                       {
                         contractText: SAMPLE_CONTRACT_TEXT,
-                        imageUrl: '/samples/sample-contract.svg',
+                        imageUrl: '/samples/sample-contract.jpg',
                         ocrLines: SAMPLE_CONTRACT_OCR_LINES,
                         explicitCity: '杭州',
                       }
