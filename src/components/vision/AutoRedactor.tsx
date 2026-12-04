@@ -46,30 +46,13 @@ export function AutoRedactor({
   const liveOverlayRef = useRef<HTMLDivElement | null>(null);
 
   const [masks, setMasks] = useState<MaskRect[]>([initialMask || DEFAULT_CONTRACT_MASK]);
+  const masksRef = useRef<MaskRect[]>(masks);
   const [loaded, setLoaded] = useState(false);
   const [estimatedKb, setEstimatedKb] = useState<number | null>(null);
 
   useEffect(() => {
-    setMasks([initialMask || DEFAULT_CONTRACT_MASK]);
-  }, [imageSrc, initialMask]);
-
-  useEffect(() => {
-    setLoaded(false);
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      imgRef.current = img;
-      const canvas = canvasRef.current;
-      if (canvas) {
-        const maxW = 960;
-        const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
-        canvas.width = Math.round(img.naturalWidth * scale);
-        canvas.height = Math.round(img.naturalHeight * scale);
-      }
-      setLoaded(true);
-    };
-    img.src = imageSrc;
-  }, [imageSrc]);
+    masksRef.current = masks;
+  }, [masks]);
 
   const paintCommittedCanvas = useCallback((currentMasks: MaskRect[]) => {
     const canvas = canvasRef.current;
@@ -104,6 +87,34 @@ export function AutoRedactor({
       setEstimatedKb(null);
     }
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const nextMasks = [initialMask || DEFAULT_CONTRACT_MASK];
+    masksRef.current = nextMasks;
+    setMasks(nextMasks);
+    setLoaded(false);
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      imgRef.current = img;
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const maxW = 960;
+        const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+      }
+      setLoaded(true);
+      paintCommittedCanvas(masksRef.current);
+    };
+    img.src = imageSrc;
+    return () => {
+      cancelled = true;
+    };
+  }, [imageSrc, initialMask, paintCommittedCanvas]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -223,7 +234,12 @@ export function AutoRedactor({
           已默认遮住关键隐私区域，也可以用手指或鼠标在图上拖动补涂身份证号、手机号和门牌号。
         </p>
 
-        <div className="relative mt-3 border border-line-strong bg-paper">
+        <div className="relative mt-3 min-h-[220px] border border-line-strong bg-paper">
+          {!loaded && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-paper/85 font-mono text-xs text-ink-soft">
+              正在加载凭证原图…
+            </div>
+          )}
           <canvas
             ref={canvasRef}
             onPointerDown={handlePointerDown}
