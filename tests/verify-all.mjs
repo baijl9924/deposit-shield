@@ -183,7 +183,10 @@ await test('V5.1 · 自定义电价 1.2 元/度与保洁 300 元动态抽取原�
   assert.ok(powerAnn.originalSnippet.includes('1.2'), '应截取真实电价 1.2');
   assert.ok(!powerAnn.originalSnippet.includes('1.5'), '严禁穿帮出现写死的 1.5');
   assert.ok(!powerAnn.negotiationScript.includes('1.5'), '修改话术严禁穿帮写死 1.5');
-  assert.equal(powerAnn.statuteRef.url, 'https://flk.npc.gov.cn/');
+  assert.ok(
+    powerAnn.statuteRef.url.startsWith('https://flk.npc.gov.cn/detail?'),
+    '应直达国家法律法规数据库具体法规详情页'
+  );
 
   const cleanAnn = json.data.annotations.find((a) => a.id === 'risk-forced-cleaning');
   assert.ok(cleanAnn, '应命中深度保洁暗坑');

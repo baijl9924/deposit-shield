@@ -271,7 +271,7 @@ function ThinkingProcessPanel({
             思考过程（已用 {displaySec}s）
           </span>
           <span className="hidden shrink-0 font-mono text-[10.5px] text-ink-soft sm:inline">
-            · 核验 {steps.length} 步{modelUsed ? ` · ${modelUsed} 原文推演` : ''}
+            · 核验 {steps.length} 步{modelUsed ? ' · 法典与判例原文推演' : ''}
           </span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-semibold text-persimmon-deep">
@@ -338,7 +338,7 @@ function ThinkingProcessPanel({
             <div className="border-l-2 border-persimmon bg-paper/85 px-3 py-2.5">
               <div className="mb-1 flex items-center justify-between font-mono text-[10.5px] text-ink-faint">
                 <span className="font-semibold text-persimmon-deep">
-                  大模型原生推理过程{modelUsed ? `（${modelUsed}）` : ''}
+                  专业法理核验与推演思路
                 </span>
                 <span>{cleanReasoning.length} 字</span>
               </div>

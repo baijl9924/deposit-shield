@@ -368,6 +368,24 @@ const SOURCES = [
 const corpus = [];
 const lawSummary = [];
 
+function buildFlkDetailUrl(meta, fallbackUrl) {
+  const title = (meta.title || '').trim();
+  const rawId = (meta.id || '').trim();
+  if (!title || !rawId) return fallbackUrl;
+  try {
+    const unquoted = decodeURIComponent(rawId);
+    const hexId = /^[0-9a-fA-F]{32}$/.test(unquoted)
+      ? unquoted
+      : Buffer.from(unquoted, 'base64').toString('utf8').trim();
+    if (/^[0-9a-fA-F]{32}$/.test(hexId)) {
+      return `https://flk.npc.gov.cn/detail?title=${encodeURIComponent(title)}&id=${hexId}`;
+    }
+  } catch {
+    // fallback if non-standard id
+  }
+  return fallbackUrl;
+}
+
 for (const src of SOURCES) {
   const fullPath = path.join(DEFAULT_SRC, src.file);
   if (!fs.existsSync(fullPath)) {
@@ -385,8 +403,9 @@ for (const src of SOURCES) {
     ? `${meta.publish.slice(0, 10)} 公布`
     : '现行有效';
 
-  const sourceUrl = src.sourceUrlOverride || 'https://flk.npc.gov.cn/';
-  const detailUrl = meta.url || sourceUrl;
+  const flkUrl = buildFlkDetailUrl(meta, src.sourceUrlOverride || 'https://flk.npc.gov.cn/');
+  const sourceUrl = flkUrl;
+  const detailUrl = flkUrl;
   const isLocal = src.cityScope !== '全国';
 
   for (const art of selected) {

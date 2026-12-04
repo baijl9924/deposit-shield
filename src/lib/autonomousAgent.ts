@@ -31,6 +31,7 @@ import {
   enhanceRoleplayWithQwen,
   generateLegalRagAnswerWithQwen,
   reasonUtilityTariffWithQwen,
+  sanitizeReasoningText,
 } from './dashscopeClient';
 
 const DEFAULT_DASHSCOPE_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
@@ -43,7 +44,17 @@ export function clampVoiceSummary30s(raw: string, maxChars = 118): string {
     .replace(/\s+/g, ' ')
     .trim();
   if (clean.length <= maxChars) return clean;
-  return `${clean.slice(0, maxChars - 1)}。`;
+  const slice = clean.slice(0, maxChars - 1);
+  // 优先在完整句末截断，次选分号/逗号边界，绝不在词语中间硬截断
+  const hardEnd = Math.max(slice.lastIndexOf('。'), slice.lastIndexOf('！'), slice.lastIndexOf('？'));
+  if (hardEnd >= Math.floor(maxChars * 0.45)) {
+    return slice.slice(0, hardEnd + 1);
+  }
+  const softEnd = Math.max(slice.lastIndexOf('；'), slice.lastIndexOf('，'));
+  if (softEnd >= Math.floor(maxChars * 0.45)) {
+    return `${slice.slice(0, softEnd)}。`;
+  }
+  return `${slice}。`;
 }
 
 export function buildAlipayTrustCard(params: {
@@ -182,6 +193,8 @@ export async function runAutonomousDepositAgent(
   let statutes: StatuteItem[] | undefined;
   let precedents: RealPrecedentCase[] | undefined;
   let legalRag: LegalRagResult | undefined;
+  let legalRagVoiceSummary: string | undefined;
+  let utilityVoiceSummary: string | undefined;
   let clarification: ClarificationPrompt | undefined;
   let liveModelUsed: string | undefined;
   let reasoningText = '';
@@ -191,6 +204,11 @@ export async function runAutonomousDepositAgent(
   const inferredCity = input.city || combinedText.match(CITY_RE)?.[1] || input.caseContext?.city || '';
   const hasExplicitCity = Boolean(inferredCity);
   const canUseLiveLlm = Boolean(process.env.OPENAI_API_KEY) && !input.forceOffline;
+  // 前置召回真实法院公开判例与政府执法罚单，直接注入后续大模型研判与三档话术生成
+  const preMatchedPrecedents = retrieveRealPrecedents(combinedText, {
+    city: inferredCity || undefined,
+    topK: 2,
+  });
 
   const emitStart = (step: ToolTraceStep) => {
     input.onStepStart?.(step);
@@ -269,19 +287,21 @@ export async function runAutonomousDepositAgent(
           query: args.query || combinedText,
           city: targetCity,
           statutes: finalHits,
+          precedents: preMatchedPrecedents,
           onThinkingDelta: emitDelta,
         });
         if (aiRes) {
           answer = aiRes.answer;
           actionChecklist = aiRes.actionChecklist;
+          if (aiRes.voiceSummary) legalRagVoiceSummary = aiRes.voiceSummary;
           aiGrounded = true;
           liveModelUsed = aiRes.modelUsed;
-          if (!reasoningText && aiRes.reasoningText) emitDelta(aiRes.reasoningText);
+          if (aiRes.reasoningText) reasoningText = aiRes.reasoningText;
           emitDone({
             ...aiStep,
             status: 'done',
             durationMs: Date.now() - tAi,
-            summary: `${aiRes.modelUsed} 已严格依据 ${finalHits.length} 条召回原文完成法理研判`,
+            summary: `${aiRes.modelUsed} 已结合 ${finalHits.length} 条原文与 ${preMatchedPrecedents.length} 起真判例完成研判`,
           });
         } else {
           const fallback = buildOfflineLegalRagAnswer(args.query || combinedText, finalHits, targetCity);
@@ -379,6 +399,7 @@ export async function runAutonomousDepositAgent(
       const aiRes = await enhanceAuditWithQwen({
         contractText: rawContract,
         bundle: auditBundle,
+        precedents: preMatchedPrecedents,
         onThinkingDelta: emitDelta,
       });
       if (aiRes) {
@@ -387,12 +408,12 @@ export async function runAutonomousDepositAgent(
         auditBundle.runtimeMode = 'live_ai';
         auditBundle.aiModelUsed = aiRes.modelUsed;
         liveModelUsed = aiRes.modelUsed;
-        if (!reasoningText && aiRes.reasoningText) emitDelta(aiRes.reasoningText);
+        if (aiRes.reasoningText) reasoningText = aiRes.reasoningText;
         emitDone({
           ...aiStep,
           status: 'done',
           durationMs: Date.now() - tAi,
-          summary: `${aiRes.modelUsed} 已结合 ${recalled.length} 条召回法条完成签约风险研判`,
+          summary: `${aiRes.modelUsed} 已结合 ${recalled.length} 条召回法条与 ${preMatchedPrecedents.length} 起真实判例完成研判`,
         });
       } else {
         emitDone({
@@ -467,6 +488,7 @@ export async function runAutonomousDepositAgent(
       const aiRes = await enhanceCounterWithQwen({
         disputeContext: disputeCtx,
         bundle: counterBundle,
+        precedents: preMatchedPrecedents,
         onThinkingDelta: emitDelta,
       });
       if (aiRes) {
@@ -479,12 +501,12 @@ export async function runAutonomousDepositAgent(
         counterBundle.runtimeMode = 'live_ai';
         counterBundle.aiModelUsed = aiRes.modelUsed;
         liveModelUsed = aiRes.modelUsed;
-        if (!reasoningText && aiRes.reasoningText) emitDelta(aiRes.reasoningText);
+        if (aiRes.reasoningText) reasoningText = aiRes.reasoningText;
         emitDone({
           ...aiStep,
           status: 'done',
           durationMs: Date.now() - tAi,
-          summary: `${aiRes.modelUsed} 已精读 ${counterBundle.statutes.length} 条召回原文并定制三档话术`,
+          summary: `${aiRes.modelUsed} 已精读 ${counterBundle.statutes.length} 条原文与 ${preMatchedPrecedents.length} 起真判例定制三档话术`,
         });
       } else {
         emitDone({
@@ -570,6 +592,7 @@ export async function runAutonomousDepositAgent(
         query: args.question,
         tariff: utilityTariff,
         statutes,
+        precedents: preMatchedPrecedents,
         onThinkingDelta: emitDelta,
       });
       if (aiRes) {
@@ -577,13 +600,14 @@ export async function runAutonomousDepositAgent(
           ...utilityTariff,
           policyNote: aiRes.policyNote,
         };
+        if (aiRes.voiceSummary) utilityVoiceSummary = aiRes.voiceSummary;
         liveModelUsed = aiRes.modelUsed;
-        if (!reasoningText && aiRes.reasoningText) emitDelta(aiRes.reasoningText);
+        if (aiRes.reasoningText) reasoningText = aiRes.reasoningText;
         emitDone({
           ...aiStep,
           status: 'done',
           durationMs: Date.now() - tAi,
-          summary: `${aiRes.modelUsed} 已精读地方水电罚则完成举报路径推演`,
+          summary: `${aiRes.modelUsed} 已精读地方水电罚则与实罚通报完成举报路径推演`,
         });
       } else {
         emitDone({
@@ -1010,33 +1034,33 @@ export async function runAutonomousDepositAgent(
     replyText = await runFastHybridPlanner();
   }
 
-  // 同步检索匹配的真实法院判例与政府执法罚单（100% 公开案号/政府通报，零虚构）
-  const matchedPrecedents = retrieveRealPrecedents(combinedText, {
-    city: inferredCity || undefined,
-    topK: 2,
-  });
-  if (matchedPrecedents.length > 0 && !clarification) {
-    precedents = matchedPrecedents;
+  // 同步挂载前置召回的真实法院判例与政府执法罚单（100% 公开案号/政府通报，并已注入上方推理与话术）
+  if (preMatchedPrecedents.length > 0 && !clarification) {
+    precedents = preMatchedPrecedents;
     if (legalRag) {
-      legalRag.precedents = matchedPrecedents;
+      legalRag.precedents = preMatchedPrecedents;
     }
-    const precNames = matchedPrecedents
+    const precNames = preMatchedPrecedents
       .map((p) => `${p.caseNumber.split(' · ')[0]}（${p.title.split('（')[0]}）`)
       .join('；');
     emitNote({
       phase: 'verify',
-      title: `匹配到 ${matchedPrecedents.length} 起同类真实判例 / 官方罚单`,
-      detail: `${precNames}，已附在下方供维权与谈判直接援引。`,
+      title: `已结合 ${preMatchedPrecedents.length} 起同类真实判例 / 官方罚单推演`,
+      detail: `${precNames}，已融入上方研判与反驳话术，并附在下方供一键核验原文。`,
     });
   }
 
   const rawVoice =
     auditBundle?.voiceSummary ||
     counterBundle?.voiceSummary ||
+    legalRagVoiceSummary ||
+    utilityVoiceSummary ||
     legalRag?.answer ||
     (utilityTariff?.isOvercharged
       ? `${utilityTariff.city}官方${utilityTariff.officialRangeLabel}，房东存在违规加价，一年多收约${utilityTariff.estimatedYearlyOvercharge}元，可直接12315举报。`
       : clarification?.question || replyText);
+
+  const finalReasoning = sanitizeReasoningText(reasoningText);
 
   return {
     mode: 'autonomous',
@@ -1055,7 +1079,7 @@ export async function runAutonomousDepositAgent(
     clarification,
     traces,
     thoughtNotes,
-    reasoningText: reasoningText.trim() || undefined,
+    reasoningText: finalReasoning || undefined,
     thinkingDurationMs: Date.now() - tAgentStart,
     extractedMeta: {
       city: inferredCity || auditBundle?.extractedMeta?.city || counterBundle?.extractedMeta?.city,

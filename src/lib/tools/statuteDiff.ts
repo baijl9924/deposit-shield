@@ -12,9 +12,30 @@ import {
   searchHousingLawsBM25,
 } from '../rag/lawBm25';
 
-const DECREE_812_URL = 'https://www.mee.gov.cn/zcwj/gwywj/202507/t20250722_1123995.shtml';
-/** 国家法律法规数据库官方入口（HTTP 200，供外部校验与原文溯源） */
-const NPC_FLK_URL = 'https://flk.npc.gov.cn/';
+function getExactLawDetailUrl(statuteId: string, fallback: string): string {
+  return getStatuteById(statuteId)?.sourceUrl || fallback;
+}
+
+function getDecree812Url(): string {
+  return getExactLawDetailUrl(
+    'decree-812-art10',
+    'https://flk.npc.gov.cn/detail?title=%E4%BD%8F%E6%88%BF%E7%A7%9F%E8%B5%81%E6%9D%A1%E4%BE%8B&id=ff808181983198da01983f9ff1be5b2c'
+  );
+}
+
+function getCivilCodeUrl(): string {
+  return getExactLawDetailUrl(
+    'civil-code-art710',
+    'https://flk.npc.gov.cn/detail?title=%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E6%B0%91%E6%B3%95%E5%85%B8&id=ff808081729d1efe01729d50b5c500bf'
+  );
+}
+
+function getElectricityLawUrl(): string {
+  return getExactLawDetailUrl(
+    'electricity-law-art44',
+    'https://flk.npc.gov.cn/detail?title=%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E7%94%B5%E5%8A%9B%E6%B3%95&id=ff8080816f135f46016f1d9b1ffe15aa'
+  );
+}
 
 /**
  * 服务端全量 511 条中文 BM25 + 城市地方条例联动检索入口
@@ -84,7 +105,7 @@ export function diffContractWithModel(params: {
   };
 
   // 1. 提前退租没收全部押金 / 高额违约金
-  const earlyTermRegex = /(提前退租|提前解约|单方解除).{0,25}(押金不退|没收押金|不予退还|200%|两个月|违约金)/;
+  const earlyTermRegex = /(提前退租|提前解约|单方解除).{0,25}(押金.{0,4}不退|没收押金|不予退还|200%|两个月|违约金)/;
   if (earlyTermRegex.test(text)) {
     const loc = findBox(['提前退租', '押金不退', '不予退还', '违约金']);
     const snippet = extractMatchedSnippet(
@@ -112,7 +133,39 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: '《住房租赁条例》（国务院令第812号）',
         article: '第十条',
-        url: DECREE_812_URL,
+        url: getDecree812Url(),
+      },
+    });
+  }
+
+  // 1b. 甲方单方随时涨租 / 任意解除合同
+  const unilateralPowerRegex = /(甲方|出租人).{0,15}(有权随时|可随时|随时有权|单方有权|有权单方).{0,15}(涨租|调高租金|调整租金|解除合同|收回房屋)/;
+  if (unilateralPowerRegex.test(text)) {
+    const loc = findBox(['随时涨租', '调整租金', '解除合同', '收回房屋']);
+    const snippet = extractMatchedSnippet(
+      text,
+      unilateralPowerRegex,
+      '合同约定出租人有权在租期内单方随时涨租或解除合同。'
+    );
+    annotations.push({
+      id: 'risk-unilateral-rent-or-terminate',
+      ...loc,
+      severity: 'high',
+      clauseTitle: '霸王条款：甲方约定可单方随时涨租或解约',
+      originalSnippet: snippet,
+      plainVernacular:
+        '这句话等于把租期变成了“房东随时说了算”：哪怕签了一年合约，房东想涨价就能涨价、想赶人就能单方解约，你的居住安全完全没有保障。',
+      standardDiff: {
+        modelContractClause:
+          '《民法典》第 543 条、第 497 条：租赁期内变更租金或提前解约必须经双方协商一致，单方加重对方责任、排除承租人主要权利的格式条款依法无效。',
+        deviationSummary: '赋予出租人无条件单方变更租金与解约权，显失公平。',
+      },
+      negotiationScript:
+        '租期内租金和租期得双方都守约才踏实，不能写甲方随时涨租或随时解约。咱们按示范合同改成“租期内租金固定不变，任何一方提前解约均按同等违约标准承担责任”。',
+      statuteRef: {
+        title: '《中华人民共和国民法典》',
+        article: '第四百九十七条',
+        url: getCivilCodeUrl(),
       },
     });
   }
@@ -179,7 +232,7 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: '《中华人民共和国电力法》',
         article: '第四十四条',
-        url: NPC_FLK_URL,
+        url: getElectricityLawUrl(),
       },
     });
   }
@@ -211,7 +264,7 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: '《中华人民共和国民法典》',
         article: '第七百一十二条',
-        url: NPC_FLK_URL,
+        url: getCivilCodeUrl(),
       },
     });
   }
@@ -244,7 +297,7 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: '《中华人民共和国民法典》',
         article: '第七百一十条',
-        url: NPC_FLK_URL,
+        url: getCivilCodeUrl(),
       },
     });
   }
@@ -276,7 +329,7 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: '《住房租赁条例》（国务院令第812号）',
         article: '第十二条',
-        url: DECREE_812_URL,
+        url: getDecree812Url(),
       },
     });
   }
@@ -314,7 +367,7 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: isSale ? '《中华人民共和国民法典》' : '《住房租赁条例》（国务院令第812号）',
         article: isSale ? '第七百二十五条' : '第七条',
-        url: isSale ? NPC_FLK_URL : DECREE_812_URL,
+        url: isSale ? getCivilCodeUrl() : getDecree812Url(),
       },
     });
   }
@@ -338,7 +391,7 @@ export function diffContractWithModel(params: {
       statuteRef: {
         title: '《住房租赁条例》（国务院令第812号）',
         article: '第十条',
-        url: DECREE_812_URL,
+        url: getDecree812Url(),
       },
     });
   }
