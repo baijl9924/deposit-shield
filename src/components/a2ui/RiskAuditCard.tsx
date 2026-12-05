@@ -178,7 +178,7 @@ export function RiskAuditCard({
               <strong className="font-bold text-seal">资金风险提示：</strong>
               {bundle.enterpriseRisk.paymentTrapWarning}
             </p>
-            <div className="mt-1.5 flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:mt-2 sm:flex-wrap sm:gap-2">
+            <div className="mt-1.5 flex flex-nowrap gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 sm:mt-2 sm:flex-wrap sm:gap-2">
               {bundle.enterpriseRisk.recommendZhimaDepositFree && (
                 <button
                   type="button"

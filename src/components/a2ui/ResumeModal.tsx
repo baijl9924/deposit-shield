@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, Copy, Check, RefreshCw, Trash2 } from 'lucide-react';
+import { Copy, Check, RefreshCw, Trash2 } from 'lucide-react';
 import { ResumeSnapshot } from '@/lib/types';
 import { copyToClipboard } from '@/lib/clipboard';
+import { AdaptiveSheet } from '@/components/ui/AdaptiveSheet';
 import {
   decodeResumeCode,
   deleteSnapshotLocal,
@@ -44,15 +45,6 @@ export function ResumeModal({
     }
   }, [open, currentSnapshot]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
   const encoded = currentSnapshot ? encodeResumeCode(currentSnapshot) : '';
 
   const handleCopy = async () => {
@@ -82,34 +74,21 @@ export function ResumeModal({
   };
 
   return (
-    <div
-      data-open={open ? 'true' : 'false'}
-      aria-hidden={!open}
-      role="dialog"
-      aria-modal="true"
-      aria-label="我的租房案件夹与取证清单"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="ds-sheet-backdrop fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-0 sm:items-center sm:p-4"
-    >
-      <div className="ds-sheet-panel max-h-[86dvh] w-full max-w-md overflow-y-auto border border-line-strong bg-card">
-        <div className="flex items-center justify-between gap-2 border-b border-dashed border-line-strong bg-paper-deep px-4 py-3.5">
-          <div>
-            <h2 className="font-serif text-[18px] font-bold text-ink">案件夹与取证清单</h2>
-            <p className="mt-0.5 text-xs text-ink-soft">
-              保存在本机浏览器，免注册，换手机可用备份码接着谈。
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭案件夹"
-            className="ds-pressable flex h-8 w-8 items-center justify-center border border-line-strong bg-card text-ink-soft"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+    <AdaptiveSheet
+      open={open}
+      onClose={onClose}
+      ariaLabel="我的租房案件夹与取证清单"
+      maxWidthClass="sm:max-w-md"
+      headerTheme="card"
+      title={
+        <div>
+          <h2 className="font-serif text-[17px] font-bold text-ink">案件夹与取证清单</h2>
+          <p className="mt-0.5 text-[11px] text-ink-soft">
+            支持本机暂存与登录云同步，换手机也可用 DS51 备份码无损接力。
+          </p>
         </div>
+      }
+    >
 
         {/* 1. 取证与行动清单 */}
         <div className="px-4 py-3.5">
@@ -244,7 +223,6 @@ export function ResumeModal({
             恢复这起记录
           </button>
         </div>
-      </div>
-    </div>
+    </AdaptiveSheet>
   );
 }

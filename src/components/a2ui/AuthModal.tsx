@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Cloud, Eye, EyeOff, LogOut, RefreshCw, ShieldCheck, User, X } from 'lucide-react';
+import { Check, Cloud, Eye, EyeOff, LogOut, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import type { ResumeSnapshot } from '@/lib/types';
+import { AdaptiveSheet } from '@/components/ui/AdaptiveSheet';
 
 export interface AuthUserInfo {
   id: string;
@@ -124,37 +125,25 @@ export function AuthModal({
     : '';
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={user ? '账号与云端同步状态' : '登录或注册押金盾账号'}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4"
-      onClick={onClose}
-    >
-      <div
-        className="ds-enter w-full max-w-[420px] border-[1.5px] border-ink bg-card shadow-[6px_6px_0_rgba(28,25,23,0.22)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-2 bg-ink px-4 py-3 text-card">
-          <div className="flex items-center gap-2">
-            {user ? (
-              <Cloud className="h-4 w-4 text-[#7FB3C7]" aria-hidden="true" />
-            ) : (
-              <User className="h-4 w-4 text-[#7FB3C7]" aria-hidden="true" />
-            )}
-            <h2 className="font-serif text-[15px] font-bold tracking-wide">
-              {user ? '账号与云端案卷同步' : '登录账号 · 云端保存你的维权进度'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭账号弹窗"
-            className="p-1 text-card/80 hover:text-card"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+    <AdaptiveSheet
+      open={open}
+      onClose={onClose}
+      ariaLabel={user ? '账号与云端同步状态' : '登录或注册押金盾账号'}
+      maxWidthClass="sm:max-w-[420px]"
+      headerTheme="ink"
+      title={
+        <div className="flex items-center gap-2">
+          {user ? (
+            <Cloud className="h-4 w-4 text-[#7FB3C7]" aria-hidden="true" />
+          ) : (
+            <User className="h-4 w-4 text-[#7FB3C7]" aria-hidden="true" />
+          )}
+          <h2 className="truncate font-serif text-[15px] font-bold tracking-wide">
+            {user ? '账号与云端案卷同步' : '登录账号 · 云端保存你的维权进度'}
+          </h2>
         </div>
+      }
+    >
 
         {user ? (
           <div className="space-y-4 p-5 text-xs">
@@ -345,7 +334,6 @@ export function AuthModal({
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </AdaptiveSheet>
   );
 }

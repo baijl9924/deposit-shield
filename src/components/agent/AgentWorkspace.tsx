@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  ClipboardList,
   Cloud,
   ExternalLink,
   FolderOpen,
@@ -65,6 +66,7 @@ import type { ShareWarCardPayload } from '@/components/a2ui/ShareWarCardModal';
 import type { AuthUserInfo, ClientCloudState } from '@/components/a2ui/AuthModal';
 import { downloadFollowupIcs } from '@/lib/session/followupCalendar';
 import { copyToClipboard } from '@/lib/clipboard';
+import { AdaptiveSheet } from '@/components/ui/AdaptiveSheet';
 
 const StatuteRegistryPanel = dynamic(
   () => import('@/components/a2ui/StatuteRegistryPanel').then((m) => m.StatuteRegistryPanel),
@@ -579,8 +581,9 @@ function StreamingVerdictSkeleton() {
   );
 }
 
-export function AgentWorkspace() {
-  const [pageMode, setPageMode] = useState<PageMode>('home');
+export function AgentWorkspace({ initialPageMode = 'home' }: { initialPageMode?: PageMode } = {}) {
+  const [pageMode, setPageMode] = useState<PageMode>(initialPageMode);
+  const [mobileChecklistOpen, setMobileChecklistOpen] = useState(false);
   const [city, setCity] = useState<string>('');
 
   // 统一 AI 原生大白话求助框（首屏与冒泡悬浮追问共用）
@@ -640,6 +643,56 @@ export function AgentWorkspace() {
   const userScrolledUpRef = useRef(false);
   const lastAssistantElRef = useRef<HTMLDivElement | null>(null);
   const heroInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // 实时镜像引用，供手机右滑返回 / Android 系统返回键（popstate）零延迟读取
+  const anySheetOpenRef = useRef(false);
+  anySheetOpenRef.current =
+    mobileChecklistOpen ||
+    authModalOpen ||
+    snapshotOpen ||
+    Boolean(shareCardPayload) ||
+    Boolean(lightboxImage);
+  const messagesRef = useRef<ChatMessage[]>(messages);
+  messagesRef.current = messages;
+  const stashedCaseMessagesRef = useRef<ChatMessage[]>([]);
+  const rawRedactRef = useRef<string | null>(rawImageForRedact);
+  rawRedactRef.current = rawImageForRedact;
+  const followUpOpenRef = useRef(followUpOpen);
+  followUpOpenRef.current = followUpOpen;
+
+  const pushRouteHistory = useCallback(
+    (targetUrl: string, stateTag?: Record<string, unknown>, replace = false) => {
+      if (typeof window === 'undefined') return;
+      const current = `${window.location.pathname}${window.location.search}`;
+      if (current === targetUrl && !replace) return;
+      const nextState = { ...(stateTag || {}), __dsRoute: targetUrl };
+      if (replace) {
+        window.history.replaceState(nextState, '', targetUrl);
+      } else {
+        window.history.pushState(nextState, '', targetUrl);
+      }
+    },
+    []
+  );
+
+  const navigatePageMode = useCallback(
+    (next: PageMode) => {
+      setPageMode(next);
+      if (next === 'statutes') {
+        pushRouteHistory('/statutes', { __dsPage: 'statutes' });
+      } else if (next === 'cases') {
+        pushRouteHistory('/cases', { __dsPage: 'cases' });
+      } else {
+        const homeUrl = rawRedactRef.current
+          ? '/?redact=1'
+          : messagesRef.current.length > 0
+          ? '/?view=case'
+          : '/';
+        pushRouteHistory(homeUrl, { __dsPage: 'home' });
+      }
+    },
+    [pushRouteHistory]
+  );
 
   const buildLocalCloudPayload = useCallback((): Partial<ClientCloudState> => {
     const safeMessages = messages
@@ -717,6 +770,7 @@ export function AgentWorkspace() {
     if (cloudSavedMessages.length === 0) return;
     setMessages(cloudSavedMessages);
     setPageMode('home');
+    pushRouteHistory('/?view=case', { __dsPage: 'home', __dsView: 'case' });
     const lastRes = [...cloudSavedMessages].reverse().find((m) => m.result)?.result;
     if (lastRes?.extractedMeta) {
       setCaseContext({
@@ -726,7 +780,7 @@ export function AgentWorkspace() {
         extractedItems: lastRes.extractedMeta.extractedItems,
       });
     }
-  }, [cloudSavedMessages]);
+  }, [cloudSavedMessages, pushRouteHistory]);
 
   useEffect(() => {
     setCheckedIds(loadCheckedIds());
@@ -918,6 +972,60 @@ export function AgentWorkspace() {
     };
   }, [stopActiveVoice]);
 
+  // 监听手机端「向右滑动返回 / Android 返回键」：逐层退回抽屉 -> 打码器 -> 法规/案件子页 -> 首页，绝不把用户踢出网站
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      if (anySheetOpenRef.current) return;
+      const win = window as unknown as { __dsIgnoreNextPopAt?: number };
+      if (win.__dsIgnoreNextPopAt && Date.now() < win.__dsIgnoreNextPopAt) {
+        win.__dsIgnoreNextPopAt = 0;
+        return;
+      }
+
+      const pathname = window.location.pathname;
+      const params = new URLSearchParams(window.location.search);
+      const wantsCase = params.get('view') === 'case';
+      const wantsRedact = params.get('redact') === '1';
+
+      if (followUpOpenRef.current) {
+        setFollowUpOpen(false);
+      }
+
+      if (pathname === '/statutes') {
+        setPageMode('statutes');
+        return;
+      }
+      if (pathname === '/cases') {
+        setPageMode('cases');
+        return;
+      }
+
+      setPageMode('home');
+      if (!wantsRedact && rawRedactRef.current) {
+        setRawImageForRedact(null);
+        setActiveSamplePreset(null);
+      }
+      if (!wantsCase && messagesRef.current.length > 0) {
+        stashedCaseMessagesRef.current = messagesRef.current;
+        stopActiveVoice();
+        setMessages([]);
+        setBubblePrompt(null);
+        setFollowUpOpen(false);
+        userScrolledUpRef.current = false;
+      } else if (
+        wantsCase &&
+        messagesRef.current.length === 0 &&
+        stashedCaseMessagesRef.current.length > 0
+      ) {
+        setMessages(stashedCaseMessagesRef.current);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [stopActiveVoice]);
+
   const speakWithBrowserFallback = useCallback((id: string, text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
@@ -1090,6 +1198,7 @@ export function AgentWorkspace() {
         setActiveSamplePreset(null);
         setRawImageForRedact(reader.result);
         setPageMode('home');
+        pushRouteHistory('/?redact=1', { __dsPage: 'home', __dsRedact: true });
       }
     };
     reader.readAsDataURL(file);
@@ -1104,6 +1213,7 @@ export function AgentWorkspace() {
     setPromptInput(preset.prompt);
     setPageMode('home');
     setRawImageForRedact(preset.imageUrl);
+    pushRouteHistory('/?redact=1', { __dsPage: 'home', __dsRedact: true });
   };
 
   const openSampleRedactor = (sampleId: EvidenceSamplePreset['id'] = 'contract') => {
@@ -1112,10 +1222,7 @@ export function AgentWorkspace() {
   };
 
   const resetToHome = useCallback(() => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setSpeakingId(null);
+    stopActiveVoice();
     setMessages([]);
     setCaseContext({});
     setCity('');
@@ -1125,9 +1232,13 @@ export function AgentWorkspace() {
     setPendingContractText(undefined);
     setPromptInput('');
     setFollowUpInput('');
+    setFollowUpOpen(false);
+    setBubblePrompt(null);
+    setMobileChecklistOpen(false);
     setPageMode('home');
     userScrolledUpRef.current = false;
-  }, []);
+    pushRouteHistory('/', { __dsPage: 'home' });
+  }, [stopActiveVoice, pushRouteHistory]);
 
   const sendMessage = async (textOverride?: string, opts?: SendOptions) => {
     if (isStreaming) return;
@@ -1139,6 +1250,7 @@ export function AgentWorkspace() {
     if (!queryText && !imgToSend && !contractToSend) return;
 
     setPageMode('home');
+    pushRouteHistory('/?view=case', { __dsPage: 'home', __dsView: 'case' });
     if (textOverride === undefined || textOverride === followUpInput) setFollowUpInput('');
     if (textOverride === promptInput) setPromptInput('');
     setPendingRedactedImg(null);
@@ -1416,7 +1528,7 @@ export function AgentWorkspace() {
 
       {/* ============ 极简消费级顶栏（无后台侧栏、无多余噪音） ============ */}
       <header className="shrink-0 border-b border-line-strong bg-paper/95">
-        <div className="mx-auto flex h-14 max-w-[1000px] items-center justify-between gap-2 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between gap-2 px-3.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -1442,9 +1554,9 @@ export function AgentWorkspace() {
             {(showActiveCase || pageMode !== 'home') && (
               <button
                 type="button"
-                onClick={() => (pageMode !== 'home' ? setPageMode('home') : resetToHome())}
+                onClick={() => (pageMode !== 'home' ? navigatePageMode('home') : resetToHome())}
                 aria-label={pageMode !== 'home' ? '返回主页面' : '返回首页新起一案'}
-                className="ds-btn-paper inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold"
+                className="ds-btn-paper inline-flex h-8 items-center gap-1 px-2 text-xs font-semibold sm:px-2.5"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{pageMode !== 'home' && hasMessages ? '回案件' : '首页'}</span>
@@ -1453,9 +1565,9 @@ export function AgentWorkspace() {
 
             <button
               type="button"
-              onClick={() => setPageMode(pageMode === 'statutes' ? 'home' : 'statutes')}
+              onClick={() => navigatePageMode(pageMode === 'statutes' ? 'home' : 'statutes')}
               aria-current={pageMode === 'statutes' ? 'page' : undefined}
-              className={`ds-pressable inline-flex h-8 items-center gap-1.5 border px-2.5 text-xs font-medium ${
+              className={`ds-pressable inline-flex h-8 items-center gap-1.5 border px-2 text-xs font-medium sm:px-2.5 ${
                 pageMode === 'statutes'
                   ? 'border-ink bg-ink text-card font-bold'
                   : 'border-line-strong bg-card text-ink'
@@ -1463,7 +1575,9 @@ export function AgentWorkspace() {
             >
               <BookOpen className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" />
               <span>法规库</span>
-              <span className="font-mono text-[10px] font-bold">{LAW_CORPUS_META.totalArticles}</span>
+              <span className="hidden font-mono text-[10px] font-bold sm:inline">
+                {LAW_CORPUS_META.totalArticles}
+              </span>
             </button>
 
             <label className="sr-only" htmlFor="cityCapsuleSelect">
@@ -1485,10 +1599,10 @@ export function AgentWorkspace() {
 
             <button
               type="button"
-              onClick={() => setPageMode(pageMode === 'cases' ? 'home' : 'cases')}
+              onClick={() => navigatePageMode(pageMode === 'cases' ? 'home' : 'cases')}
               aria-label="打开我的租房案件夹"
               aria-current={pageMode === 'cases' ? 'page' : undefined}
-              className={`ds-pressable inline-flex h-8 items-center gap-1.5 border px-2.5 text-xs font-medium ${
+              className={`ds-pressable inline-flex h-8 items-center gap-1.5 border px-2 text-xs font-medium sm:px-2.5 ${
                 pageMode === 'cases'
                   ? 'border-ink bg-ink text-card font-bold'
                   : 'border-line-strong bg-card text-ink'
@@ -1559,7 +1673,7 @@ export function AgentWorkspace() {
             <StatuteRegistryPanel
               onAskWithStatute={(prompt) => {
                 setPromptInput(prompt);
-                setPageMode('home');
+                navigatePageMode('home');
                 requestAnimationFrame(() => heroInputRef.current?.focus());
               }}
               onJumpToTariff={() => {
@@ -1618,12 +1732,14 @@ export function AgentWorkspace() {
                 setPendingRedactedImg(redacted);
                 setRawImageForRedact(null);
                 setActiveSamplePreset(null);
+                pushRouteHistory(messages.length > 0 ? '/?view=case' : '/', { __dsPage: 'home' }, true);
               }}
               onCancel={() => {
                 setRawImageForRedact(null);
                 setActiveSamplePreset(null);
                 setPendingSampleOcr(undefined);
                 setPendingContractText(undefined);
+                pushRouteHistory(messages.length > 0 ? '/?view=case' : '/', { __dsPage: 'home' }, true);
               }}
             />
           </div>
@@ -1733,12 +1849,12 @@ export function AgentWorkspace() {
               </div>
 
               <div className="flex flex-col gap-2 border-t border-dashed border-line-strong bg-paper/75 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                   <button
                     type="button"
                     onClick={() => toggleVoiceInput('hero')}
                     aria-label={listeningTarget === 'hero' ? '停止语音输入' : '语音说一句描述租房问题'}
-                    className={`ds-btn-paper inline-flex h-9 items-center justify-center gap-1.5 px-3 text-xs font-semibold ${
+                    className={`ds-btn-paper inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-semibold sm:px-3 ${
                       listeningTarget === 'hero'
                         ? 'border-seal bg-seal-wash text-seal'
                         : 'text-ink'
@@ -1746,12 +1862,12 @@ export function AgentWorkspace() {
                   >
                     {listeningTarget === 'hero' ? (
                       <>
-                        <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        <MicOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>正在听你说…</span>
                       </>
                     ) : (
                       <>
-                        <Mic className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" />
+                        <Mic className="h-3.5 w-3.5 shrink-0 text-persimmon" aria-hidden="true" />
                         <span>语音说一句</span>
                       </>
                     )}
@@ -1759,15 +1875,15 @@ export function AgentWorkspace() {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="ds-btn-paper inline-flex h-9 flex-1 items-center justify-center gap-1.5 px-3 text-xs font-semibold sm:flex-none"
+                    className="ds-btn-paper inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-semibold sm:px-3"
                   >
-                    <ImagePlus className="h-3.5 w-3.5 text-persimmon" aria-hidden="true" />
+                    <ImagePlus className="h-3.5 w-3.5 shrink-0 text-persimmon" aria-hidden="true" />
                     <span>拍合同 / 聊天截图</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => openSampleRedactor('contract')}
-                    className="ds-btn-paper inline-flex h-9 items-center justify-center px-3 text-xs font-medium text-ink-soft"
+                    className="ds-btn-paper col-span-2 inline-flex h-9 items-center justify-center whitespace-nowrap px-3 text-xs font-medium text-ink-soft sm:col-span-1"
                   >
                     4 套实拍样本试打码
                   </button>
@@ -2027,7 +2143,7 @@ export function AgentWorkspace() {
               <div className="flex shrink-0 items-center gap-3 font-mono text-[11px]">
                 <button
                   type="button"
-                  onClick={() => setPageMode('statutes')}
+                  onClick={() => navigatePageMode('statutes')}
                   className="font-semibold text-ink underline underline-offset-4 hover:text-persimmon-deep"
                 >
                   查全部 {LAW_CORPUS_META.totalArticles} 条原文 · {LAW_CORPUS_META.totalPrecedents}{' '}
@@ -2036,7 +2152,7 @@ export function AgentWorkspace() {
                 <span className="text-ink-faint">·</span>
                 <button
                   type="button"
-                  onClick={() => setPageMode('cases')}
+                  onClick={() => navigatePageMode('cases')}
                   className="font-semibold text-ink underline underline-offset-4 hover:text-persimmon-deep"
                 >
                   取证清单 ({checkedIds.length}/4)
@@ -2046,9 +2162,9 @@ export function AgentWorkspace() {
           </div>
         )}
 
-        {/* 视图 5：专心办案结果流（居中清晰排版 + 桌面右侧粘性取证清单，底部留足呼吸空间不挡内容） */}
+        {/* 视图 5：专心办案结果流（PC 宽屏左侧合同分栏 + 右侧粘性指挥台，手机端底部双浮动胶囊 + 上滑抽屉） */}
         {showActiveCase && (
-          <div className="mx-auto max-w-[1000px] px-3.5 pb-24 pt-2.5 sm:px-6 sm:pb-24 sm:py-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start lg:gap-6">
+          <div className="mx-auto max-w-[1120px] px-3.5 pb-24 pt-2.5 sm:px-6 sm:pb-24 sm:py-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start lg:gap-6">
             <div className="min-w-0 space-y-2.5 sm:space-y-3">
               {messages.map((msg, idx) => {
                 const isLast = idx === messages.length - 1;
@@ -2780,7 +2896,7 @@ export function AgentWorkspace() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPageMode('statutes')}
+                      onClick={() => navigatePageMode('statutes')}
                       className="ds-btn-paper min-h-[34px] px-2 text-[11.5px] font-semibold text-persimmon-deep"
                     >
                       查 {LAW_CORPUS_META.totalArticles} 条法典
@@ -2832,11 +2948,30 @@ export function AgentWorkspace() {
         )}
       </main>
 
+      {/* 手机端专属左下角「取证清单 + 3步路线」底部抽屉呼出胶囊（与右下角「接着追问」左右对称、零碰撞） */}
+      {showActiveCase && (
+        <button
+          type="button"
+          onClick={() => {
+            setFollowUpOpen(false);
+            setMobileChecklistOpen(true);
+          }}
+          aria-label="打开本案取证清单与 3 步升级推进路线"
+          className="ds-pressable fixed bottom-[calc(16px+env(safe-area-inset-bottom))] left-3.5 z-40 inline-flex min-h-[44px] items-center gap-1.5 border-[1.5px] border-ink bg-card px-3 py-2 text-xs font-bold text-ink shadow-[4px_4px_0_rgba(28,25,23,0.18)] lg:hidden"
+        >
+          <ClipboardList className="h-4 w-4 shrink-0 text-persimmon" aria-hidden="true" />
+          <span>清单</span>
+          <span className="border border-persimmon/40 bg-persimmon-wash px-1.5 py-0.5 font-mono text-[10.5px] font-bold tabular-nums text-persimmon-deep">
+            {checkedIds.length}/{DEFAULT_CHECKLIST_TASKS.length}
+          </span>
+        </button>
+      )}
+
       {/* 仅办案态出现的右下角「押金盾 AI 搭子」冒泡悬浮追问控件（不挡页面内容 + 主动冒泡一眼看见） */}
       {showActiveCase && (
         <div
           aria-label="继续追问浮窗"
-          className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-4 z-40 flex flex-col items-end gap-2.5 sm:bottom-6 sm:right-6"
+          className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-3.5 z-40 flex flex-col items-end gap-2.5 sm:bottom-6 sm:right-6"
         >
           {/* 展开态：精致悬浮追问卡片 */}
           {followUpOpen && (
@@ -3109,41 +3244,249 @@ export function AgentWorkspace() {
         onRestoreCloudCase={handleRestoreCloudMessages}
       />
 
-      {/* 凭证原图全屏预览框 */}
-      {lightboxImage && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="凭证原图预览"
-          onClick={() => setLightboxImage(null)}
-          className="ds-fade-in fixed inset-0 z-50 flex items-center justify-center bg-ink/75 p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="ds-enter flex max-h-[90dvh] w-full max-w-[720px] flex-col border border-line-strong bg-card"
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-dashed border-line-strong px-4 py-2.5 text-xs">
-              <span className="truncate font-serif font-bold text-ink">{lightboxImage.caption}</span>
-              <button
-                type="button"
-                onClick={() => setLightboxImage(null)}
-                className="ds-btn-paper inline-flex h-7 items-center gap-1 px-2 text-xs font-semibold"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                关闭
-              </button>
+      {/* 手机端专属「本案取证清单 + 12345 回单回流 + 3 步升级路线」Bottom Sheet 抽屉（与 PC 右侧作战指挥台 100% 同步） */}
+      <AdaptiveSheet
+        open={mobileChecklistOpen}
+        ariaLabel="本案取证清单与 3 步升级路线"
+        onClose={() => setMobileChecklistOpen(false)}
+        maxWidthClass="sm:max-w-[520px]"
+        headerTheme="ink"
+        title={
+          <div className="flex items-center justify-between gap-2 pr-1">
+            <div className="flex items-center gap-1.5 font-serif text-[15px] font-bold tracking-wide text-card">
+              <span className="inline-block h-2 w-2 bg-[#7FB3C7]" aria-hidden="true" />
+              <span>本案取证清单 · 进度指挥台</span>
             </div>
-            <div className="overflow-auto bg-paper p-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={lightboxImage.url}
-                alt={lightboxImage.caption}
-                className="mx-auto max-h-[75dvh] w-auto border border-line-strong object-contain"
+            <span className="border border-card/30 bg-card/10 px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-card">
+              {checkedIds.length}/{DEFAULT_CHECKLIST_TASKS.length}
+            </span>
+          </div>
+        }
+      >
+        <div className="bg-card pb-[calc(16px+env(safe-area-inset-bottom))]">
+          {/* 实时标的与进度条 */}
+          <div className="border-b border-line-strong bg-paper-deep/85 px-4 py-2.5">
+            <div className="flex items-center justify-between gap-2 font-mono text-[11.5px] text-ink">
+              <span className="truncate font-semibold">
+                {currentSnapshot?.city || caseContext.city || city || '全国'} · 押金 ¥
+                {(currentSnapshot?.deposit || caseContext.depositAmount || 3000).toLocaleString()}
+              </span>
+              <span className="shrink-0 font-bold text-seal">
+                争议 ¥
+                {(
+                  currentSnapshot?.claimed_deduction ||
+                  caseContext.claimedDeduction ||
+                  2200
+                ).toLocaleString()}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 w-full bg-ink/15">
+              <div
+                className="h-full w-full origin-left bg-persimmon"
+                style={{
+                  transform: `scaleX(${Math.max(0.08, checklistRatio)})`,
+                  transition: 'transform 200ms var(--ease-out)',
+                }}
               />
             </div>
           </div>
+
+          {/* 4 项取证勾选 */}
+          <div className="divide-y divide-dotted divide-line-strong px-4">
+            {DEFAULT_CHECKLIST_TASKS.map((task) => {
+              const checked = checkedIds.includes(task.id);
+              return (
+                <label
+                  key={task.id}
+                  className="flex cursor-pointer items-start gap-2.5 py-3 text-xs"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleChecklistItem(task.id)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#1F4E5F]"
+                  />
+                  <span className="min-w-0">
+                    <span
+                      className={`block font-semibold ${
+                        checked ? 'text-ink-faint line-through' : 'text-ink'
+                      }`}
+                    >
+                      {task.label}
+                      {checked && (
+                        <span className="ml-1 inline-block font-mono text-[10px] font-bold text-forest no-underline">
+                          已完成
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-0.5 block text-[11.5px] leading-snug text-ink/75">
+                      {task.hint}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+
+          {/* 12345 / 回单编号登记 */}
+          <div className="border-t border-dashed border-line-strong bg-paper/80 px-4 py-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-serif text-[13px] font-bold text-ink">
+                12345 / 回单进度回流
+              </span>
+              <span className="border border-forest/40 bg-forest-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-forest">
+                {currentSnapshot?.complaint_status === 'resolved'
+                  ? '已退款结案'
+                  : currentSnapshot?.complaint_status === 'mediating'
+                  ? '核查调解中'
+                  : currentSnapshot?.complaint_status === 'submitted'
+                  ? '已受理追踪中'
+                  : '待回填编号'}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-1.5">
+              <input
+                type="text"
+                value={sidebarReceiptNo}
+                onChange={(e) => setSidebarReceiptNo(e.target.value)}
+                placeholder="粘贴 12345 受理号 / 支付宝回单号"
+                className="h-9 min-w-0 flex-1 border border-line-strong bg-card px-2.5 font-mono text-xs text-ink placeholder:text-ink-soft/75 focus:border-persimmon focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  handleReceiptWriteback({
+                    receiptNo: sidebarReceiptNo.trim() || '12345已提交受理',
+                    status: 'submitted',
+                  })
+                }
+                className="ds-btn-paper h-9 shrink-0 px-3 font-mono text-xs font-bold text-persimmon-deep"
+              >
+                {sidebarReceiptSaved ? '已入档' : '登记'}
+              </button>
+            </div>
+            {currentSnapshot?.complaint_receipt_no && (
+              <div className="mt-1.5 truncate font-mono text-[11px] font-medium text-forest">
+                ✓ 已存案卷：{currentSnapshot.complaint_receipt_no}
+              </div>
+            )}
+          </div>
+
+          {/* 快捷工具按钮 */}
+          <div className="space-y-2 border-t border-line-strong bg-card px-4 py-3">
+            <button
+              type="button"
+              onClick={() => {
+                downloadFollowupIcs({
+                  caseId: currentSnapshot?.case_id,
+                  city: currentSnapshot?.city || city || '杭州',
+                  deposit: currentSnapshot?.deposit || caseContext.depositAmount || 3000,
+                  claimed: currentSnapshot?.claimed_deduction || caseContext.claimedDeduction || 2200,
+                });
+                setIcsTip(true);
+                setTimeout(() => setIcsTip(false), 2000);
+              }}
+              className="ds-btn-ink inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 text-xs font-bold"
+            >
+              {icsTip ? (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" /> 已导出 .ics 日历提醒
+                </>
+              ) : (
+                <>
+                  <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" /> 导出 24h/48h/7天日历 (.ics)
+                </>
+              )}
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileChecklistOpen(false);
+                  window.setTimeout(() => setSnapshotOpen(true), 80);
+                }}
+                className="ds-btn-paper min-h-[38px] px-2.5 text-xs font-semibold"
+              >
+                DS51 续办码
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileChecklistOpen(false);
+                  navigatePageMode('statutes');
+                }}
+                className="ds-btn-paper min-h-[38px] px-2.5 text-xs font-semibold text-persimmon-deep"
+              >
+                查 {LAW_CORPUS_META.totalArticles} 条法典
+              </button>
+            </div>
+          </div>
+
+          {/* 3 步升级推进路线 */}
+          <div className="border-t border-dashed border-line-strong bg-paper/60 px-4 py-3.5 text-xs">
+            <div className="flex items-center justify-between pb-2">
+              <span className="font-serif text-[13.5px] font-bold text-ink">
+                3 步升级推进路线
+              </span>
+              <span className="font-mono text-[10.5px] text-persimmon-deep">按节点升级</span>
+            </div>
+            <ol className="space-y-2.5 text-[12px] leading-snug">
+              <li className="flex items-start gap-2">
+                <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center bg-ink font-mono text-[10px] font-bold text-card">
+                  1
+                </span>
+                <div>
+                  <strong className="font-semibold text-ink">今晚 20:00 前</strong>
+                  <p className="text-ink/75">发第一/二档话术，让房东出示原始发票并锁定文字拒退证据。</p>
+                </div>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center bg-persimmon font-mono text-[10px] font-bold text-white">
+                  2
+                </span>
+                <div>
+                  <strong className="font-semibold text-ink">逾期满 24 小时</strong>
+                  <p className="text-ink/75">支付宝导《电子回单》，市民中心提交 12345 / 12315 并将受理号回填上方。</p>
+                </div>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center bg-forest font-mono text-[10px] font-bold text-white">
+                  3
+                </span>
+                <div>
+                  <strong className="font-semibold text-ink">满 7 天仍拒退</strong>
+                  <p className="text-ink/75">「人民法院在线服务」立案小额诉讼（标的 1 万内诉讼费仅 50 元）。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
         </div>
-      )}
+      </AdaptiveSheet>
+
+      {/* 凭证原图全屏预览框（支持手机端下滑/右滑返回关闭） */}
+      <AdaptiveSheet
+        open={Boolean(lightboxImage)}
+        ariaLabel="凭证原图预览"
+        onClose={() => setLightboxImage(null)}
+        maxWidthClass="sm:max-w-[740px]"
+        headerTheme="card"
+        title={
+          <span className="block truncate font-serif text-sm font-bold text-ink">
+            {lightboxImage?.caption || '凭证原图预览'}
+          </span>
+        }
+      >
+        {lightboxImage && (
+          <div className="bg-paper p-3 pb-[calc(14px+env(safe-area-inset-bottom))] sm:pb-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={lightboxImage.url}
+              alt={lightboxImage.caption}
+              className="mx-auto max-h-[75dvh] w-auto border border-line-strong object-contain"
+            />
+          </div>
+        )}
+      </AdaptiveSheet>
     </div>
   );
 }

@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, EyeOff, Share2, X } from 'lucide-react';
+import { Check, Copy, Download, EyeOff, Share2 } from 'lucide-react';
 import { copyToClipboard } from '@/lib/clipboard';
+import { AdaptiveSheet } from '@/components/ui/AdaptiveSheet';
 
 export interface ShareWarCardPayload {
   kind: 'counter' | 'audit' | 'tariff' | 'rag';
@@ -361,60 +362,22 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="生成可分享维权定损战报卡"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/70 p-3 sm:p-6"
-      onClick={onClose}
-    >
-      <div
-        className="ds-enter flex max-h-[92dvh] w-full max-w-[520px] flex-col border-[1.5px] border-ink bg-card shadow-[5px_5px_0_rgba(28,25,23,0.9)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-dashed border-line-strong px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Share2 className="h-4 w-4 text-persimmon" aria-hidden="true" />
-            <h2 className="font-serif text-[16px] font-bold text-ink">生成可分享维权战报图 (PNG)</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭战报弹窗"
-            className="ds-pressable p-1 text-ink-soft hover:text-ink"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+    <AdaptiveSheet
+      open={open}
+      onClose={onClose}
+      ariaLabel="生成可分享维权定损战报卡"
+      maxWidthClass="sm:max-w-[520px]"
+      headerTheme="card"
+      title={
+        <div className="flex items-center gap-2">
+          <Share2 className="h-4 w-4 text-persimmon" aria-hidden="true" />
+          <h2 className="truncate font-serif text-[16px] font-bold text-ink">
+            生成可分享维权战报图 (PNG)
+          </h2>
         </div>
-
-        <div className="flex items-center justify-between gap-2 border-b border-dotted border-line-strong bg-paper/75 px-4 py-2 text-xs">
-          <label className="flex cursor-pointer items-center gap-2 font-medium text-ink">
-            <input
-              type="checkbox"
-              checked={maskPrivate}
-              onChange={(e) => setMaskPrivate(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#1F4E5F]"
-            />
-            <EyeOff className="h-3.5 w-3.5 text-forest" aria-hidden="true" />
-            <span>自动脱敏企业/敏感信息（适合发租房群与室友）</span>
-          </label>
-        </div>
-
-        <div className="flex-1 overflow-y-auto bg-paper p-3">
-          <canvas ref={canvasRef} className="hidden" />
-          {dataUrl ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={dataUrl}
-              alt="押金盾维权定损战报图预览"
-              className="mx-auto max-h-[54dvh] w-auto border border-line-strong object-contain"
-            />
-          ) : (
-            <div className="py-12 text-center font-mono text-xs text-ink-soft">正在绘制战报图…</div>
-          )}
-        </div>
-
-        <div className="space-y-2 border-t border-dashed border-line-strong bg-card px-4 py-3">
+      }
+      footer={
+        <div className="space-y-2">
           {shareHint && (
             <p className="border border-forest/40 bg-forest-wash px-3 py-1.5 text-[11.5px] font-medium text-forest">
               {shareHint}
@@ -456,7 +419,34 @@ export function ShareWarCardModal({ open, payload, onClose }: ShareWarCardModalP
             </button>
           </div>
         </div>
+      }
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-dotted border-line-strong bg-paper/75 px-4 py-2 text-xs">
+        <label className="flex cursor-pointer items-center gap-2 font-medium text-ink">
+          <input
+            type="checkbox"
+            checked={maskPrivate}
+            onChange={(e) => setMaskPrivate(e.target.checked)}
+            className="h-3.5 w-3.5 accent-[#1F4E5F]"
+          />
+          <EyeOff className="h-3.5 w-3.5 text-forest" aria-hidden="true" />
+          <span>自动脱敏企业/敏感信息（适合发租房群与室友）</span>
+        </label>
       </div>
-    </div>
+
+      <div className="bg-paper p-3">
+        <canvas ref={canvasRef} className="hidden" />
+        {dataUrl ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={dataUrl}
+            alt="押金盾维权定损战报图预览"
+            className="mx-auto max-h-[54dvh] w-auto border border-line-strong object-contain"
+          />
+        ) : (
+          <div className="py-12 text-center font-mono text-xs text-ink-soft">正在绘制战报图…</div>
+        )}
+      </div>
+    </AdaptiveSheet>
   );
 }
