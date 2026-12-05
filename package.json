@@ -2,7 +2,7 @@
   "name": "deposit-shield-v6.0",
   "version": "6.0.0",
   "private": true,
-  "description": "押金盾 V6.0 · 租房防坑与退租反杀自主智能体（支付宝阿宝/AHA/MCP Apps + Ant Design X）",
+  "description": "押金盾 V6.0 · 租房合同核查与退租押金维权智能体（Next.js + 通义千问 + 真人语音 TTS + 511条法典RAG + MCP Apps）",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
