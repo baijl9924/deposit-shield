@@ -128,7 +128,6 @@ interface SendOptions {
   claimedDeduction?: number;
   reportedElectricityRate?: number;
   reportedWaterRate?: number;
-  replaceThread?: boolean;
 }
 
 function BrandShieldMark({ className = 'h-8 w-8' }: { className?: string }) {
@@ -1258,30 +1257,19 @@ export function AgentWorkspace({ initialPageMode = 'home' }: { initialPageMode?:
     setPendingSampleOcr(undefined);
     setPendingContractText(undefined);
 
-    const replaceThread = Boolean(opts?.replaceThread);
-    if (replaceThread) {
-      stopActiveVoice();
-      setCaseContext({});
-      setBubblePrompt(null);
-      setFollowUpOpen(false);
-    }
-
     userScrolledUpRef.current = false;
-    const isFirstTurn = replaceThread || messages.length === 0;
+    const isFirstTurn = messages.length === 0;
     const userMsgId = `u_${Date.now()}`;
     const assistantMsgId = `a_${Date.now() + 1}`;
     const displayUserText = queryText || '帮我审查这份已涂黑隐私的租房合同或聊天截图';
 
-    const historyPayload = replaceThread
-      ? []
-      : messages.slice(-6).map((m) => ({
-          role: m.role,
-          content: (m.result?.reply || m.text || '').slice(0, 600),
-        }));
-    const activeCaseCtx = replaceThread ? {} : caseContext;
+    const historyPayload = messages.slice(-6).map((m) => ({
+      role: m.role,
+      content: (m.result?.reply || m.text || '').slice(0, 600),
+    }));
 
     setMessages((prev) => [
-      ...(replaceThread ? [] : prev),
+      ...prev,
       {
         id: userMsgId,
         role: 'user',
@@ -1342,7 +1330,7 @@ export function AgentWorkspace({ initialPageMode = 'home' }: { initialPageMode?:
           imageUrl: imgToSend,
           ocrLines: ocrToSend,
           history: historyPayload,
-          caseContext: activeCaseCtx,
+          caseContext,
         }),
       });
 
@@ -1516,77 +1504,10 @@ export function AgentWorkspace({ initialPageMode = 'home' }: { initialPageMode?:
     );
   };
 
-  const launchQuickScenario = (
-    scenario: 'counter' | 'contract' | 'utility' | 'evict',
-    replaceThread = false
-  ) => {
-    if (scenario === 'counter') {
-      setCity('杭州');
-      sendMessage(SAMPLE_DISPUTE_CONTEXT, {
-        explicitCity: '杭州',
-        imageUrl: '/samples/sample-chat-deduction.jpg',
-        replaceThread,
-      });
-    } else if (scenario === 'contract') {
-      setCity('杭州');
-      sendMessage(
-        '刚看中杭州朝晖一套房，帮我审一下这份合同，查查甲方公司风险和水电加价，顺便整理支付宝电子回单证据清单，再带我练一轮怎么跟房东谈。',
-        {
-          contractText: SAMPLE_CONTRACT_TEXT,
-          imageUrl: '/samples/sample-contract-redacted.jpg',
-          ocrLines: SAMPLE_CONTRACT_OCR_LINES,
-          explicitCity: '杭州',
-          replaceThread,
-        }
-      );
-    } else if (scenario === 'utility') {
-      setCity('深圳');
-      sendMessage(
-        '深圳城中村电费收 1.5 元/度、水费 9 元/吨，这是房东开的手写水电收据，这算违法吗？',
-        {
-          explicitCity: '深圳',
-          imageUrl: '/samples/sample-sz-utility-bill.jpg',
-          replaceThread,
-        }
-      );
-    } else {
-      setCity('');
-      sendMessage(
-        '租期还剩 7 个月，房东把房子卖了，新买家在我家防盗门贴了《限期搬离通知》让我下周必须搬走，还说不搬就换锁停水电，这合法吗？',
-        {
-          imageUrl: '/samples/sample-evict-notice.jpg',
-          replaceThread,
-        }
-      );
-    }
-  };
-
   const hasMessages = messages.length > 0;
   const showActiveCase = pageMode === 'home' && hasMessages && !rawImageForRedact;
   const showLandingHero = pageMode === 'home' && !hasMessages && !rawImageForRedact;
   const checklistRatio = checkedIds.length / DEFAULT_CHECKLIST_TASKS.length;
-  const latestCaseImage = [...messages].reverse().find((m) => m.imagePreview)?.imagePreview;
-  const latestAssistantResult = [...messages].reverse().find((m) => m.result)?.result;
-  const activeScenarioKey: 'counter' | 'contract' | 'utility' | 'evict' | null =
-    latestCaseImage === '/samples/sample-chat-deduction.jpg' ||
-    Boolean(latestAssistantResult?.counterBundle)
-      ? 'counter'
-      : latestCaseImage === '/samples/sample-contract-redacted.jpg' ||
-        Boolean(latestAssistantResult?.auditBundle)
-      ? 'contract'
-      : latestCaseImage === '/samples/sample-sz-utility-bill.jpg' ||
-        (Boolean(latestAssistantResult?.utilityTariff) && !latestAssistantResult?.counterBundle)
-      ? 'utility'
-      : latestCaseImage === '/samples/sample-evict-notice.jpg' ||
-        Boolean(latestAssistantResult?.legalRag)
-      ? 'evict'
-      : null;
-  const activeStatuteHitCount =
-    latestAssistantResult?.counterBundle?.statutes.length ||
-    latestAssistantResult?.legalRag?.statutes.length ||
-    latestAssistantResult?.auditBundle?.annotations.length ||
-    0;
-  const activePrecedentHitCount = latestAssistantResult?.precedents?.length || 0;
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden text-ink">
@@ -1607,7 +1528,7 @@ export function AgentWorkspace({ initialPageMode = 'home' }: { initialPageMode?:
 
       {/* ============ 极简消费级顶栏（无后台侧栏、无多余噪音） ============ */}
       <header className="shrink-0 border-b border-line-strong bg-paper/95">
-        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-2 px-3.5 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-2 px-3.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -1734,7 +1655,7 @@ export function AgentWorkspace({ initialPageMode = 'home' }: { initialPageMode?:
       >
         {/* 视图 1：法规与维修市价卷宗库（辅助专业底库，不抢首屏） */}
         {pageMode === 'statutes' && (
-          <div className="ds-enter mx-auto max-w-[1240px]">
+          <div className="ds-enter mx-auto max-w-[1200px]">
             <div className="border-b border-dashed border-line-strong px-4 pb-3 pt-5 sm:px-7">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h1 className="font-serif text-[22px] font-black text-ink">
@@ -1767,7 +1688,7 @@ export function AgentWorkspace({ initialPageMode = 'home' }: { initialPageMode?:
 
         {/* 视图 2：本机案件夹完整页 */}
         {pageMode === 'cases' && (
-          <div className="ds-enter mx-auto max-w-[1240px]">
+          <div className="ds-enter mx-auto max-w-[1200px]">
             <div className="border-b border-dashed border-line-strong px-4 pb-3 pt-5 sm:px-7">
               <h1 className="font-serif text-[22px] font-black text-ink">
                 我的租房案件夹与取证清单
@@ -1826,9 +1747,8 @@ export function AgentWorkspace({ initialPageMode = 'home' }: { initialPageMode?:
 
         {/* 视图 4：首屏 Hero + AI 原生统一求助框 + 2×2 四大真实生活场景卡 */}
         {showLandingHero && (
-          <div className="ds-fade-in mx-auto max-w-[1200px] px-4 pb-10 pt-5 sm:px-6 sm:pt-7">
-            {/* 1. 一眼看懂核心定位的 Hero（宽屏右侧补充真实底库与隐私承诺档案徽章，消除大屏右空） */}
-            <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-end xl:gap-8">
+          <div className="ds-fade-in mx-auto max-w-[1120px] px-4 pb-10 pt-5 sm:px-6 sm:pt-7">
+            {/* 1. 一眼看懂核心定位的 Hero */}
             <section aria-label="押金盾产品定位" className="max-w-[780px]">
               {authUser && cloudSavedMessages.length > 0 && (
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-forest/45 bg-forest-wash px-3 py-2 text-xs">
@@ -1871,50 +1791,6 @@ export function AgentWorkspace({ initialPageMode = 'home' }: { initialPageMode?:
                 <strong className="font-semibold text-ink">退租被“提灯定损”</strong>直接拆穿虚高维修价，出三档谈判话术、支付宝电子回单指引和 12345 投诉正文。
               </p>
             </section>
-
-            {/* 宽屏 PC 专属右侧底库凭证徽章卡 */}
-            <aside
-              aria-label="核心法典底库与隐私保障"
-              className="hidden border border-ink bg-card p-3.5 text-xs shadow-[4px_4px_0_rgba(28,25,23,0.12)] xl:block"
-            >
-              <div className="flex items-center justify-between border-b border-dashed border-line-strong pb-2">
-                <span className="font-serif text-[13px] font-bold text-ink">现行底库 · 零幻觉溯源</span>
-                <span className="border border-forest/45 bg-forest-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-forest">
-                  原图不出机
-                </span>
-              </div>
-              <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center">
-                <div className="border border-line-strong bg-paper px-1.5 py-2">
-                  <div className="font-serif text-[17px] font-black leading-none tabular-nums text-ink">
-                    {LAW_CORPUS_META.totalArticles}
-                  </div>
-                  <div className="mt-1 font-mono text-[10px] text-ink-soft">条现行法典</div>
-                </div>
-                <div className="border border-line-strong bg-paper px-1.5 py-2">
-                  <div className="font-serif text-[17px] font-black leading-none tabular-nums text-seal">
-                    {LAW_CORPUS_META.totalPrecedents}
-                  </div>
-                  <div className="mt-1 font-mono text-[10px] text-ink-soft">起真实判例</div>
-                </div>
-                <div className="border border-line-strong bg-paper px-1.5 py-2">
-                  <div className="font-serif text-[17px] font-black leading-none tabular-nums text-persimmon-deep">
-                    {SUPPORTED_CITIES.length}
-                  </div>
-                  <div className="mt-1 font-mono text-[10px] text-ink-soft">城水电红线</div>
-                </div>
-              </div>
-              <div className="mt-2.5 flex items-center justify-between border-t border-dotted border-line-strong pt-2 font-mono text-[10.5px] text-ink-soft">
-                <span>浏览器本地 Canvas 涂黑</span>
-                <button
-                  type="button"
-                  onClick={() => navigatePageMode('statutes')}
-                  className="font-semibold text-persimmon-deep underline underline-offset-2"
-                >
-                  翻看底库 →
-                </button>
-              </div>
-            </aside>
-            </div>
 
             {/* 2. AI 原生统一求助框（一句话 / 拍合同 / 传聊天截图，智能体自主判断全包） */}
             <section
@@ -2286,194 +2162,9 @@ export function AgentWorkspace({ initialPageMode = 'home' }: { initialPageMode?:
           </div>
         )}
 
-        {/* 视图 5：专心办案结果流（宽屏 xl 三栏专业工作台：左卷宗场景导航 + 中主裁定流 + 右粘性指挥台；手机端单栏 + 底部双胶囊抽屉） */}
+        {/* 视图 5：专心办案结果流（PC 1320px 等比双栏：左侧主裁定/合同分栏 + 右侧 328px 粘性指挥台；手机端单栏 + 底部双胶囊抽屉） */}
         {showActiveCase && (
-          <div className="mx-auto max-w-[1440px] px-3.5 pb-24 pt-2.5 sm:px-6 sm:pb-24 sm:py-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_292px] lg:items-start lg:gap-5 xl:grid-cols-[248px_minmax(0,1fr)_308px] xl:gap-5">
-            {/* 宽屏 PC 专属左栏（>= 1280px）：本案凭证直览 + 4 大高频场景一键切换 + 核验快捷入口 */}
-            <aside
-              aria-label="本案卷宗与场景切换导航"
-              className="hidden xl:sticky xl:top-3.5 xl:block xl:space-y-3"
-            >
-              {/* 左栏卡 1：本案卷宗摘要 & 凭证直览 */}
-              <div className="border-[1.5px] border-ink bg-card shadow-[4px_4px_0_rgba(28,25,23,0.1)]">
-                <div className="flex items-center justify-between gap-2 bg-ink px-3.5 py-2 text-card">
-                  <span className="inline-flex items-center gap-1.5 font-serif text-[13px] font-bold tracking-wide">
-                    <span className="h-1.5 w-1.5 bg-[#7FB3C7]" aria-hidden="true" />
-                    本案卷宗 · 凭证直览
-                  </span>
-                  <span className="border border-card/30 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
-                    {caseContext.city || city || '自动定位'}
-                  </span>
-                </div>
-
-                <div className="p-3 text-xs">
-                  {latestCaseImage ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setLightboxImage({
-                          url: latestCaseImage,
-                          caption: '本案凭证原图（本地脱敏 · 点击关闭）',
-                        })
-                      }
-                      className="group relative block w-full overflow-hidden border border-line-strong bg-paper text-left transition-colors hover:border-persimmon"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={latestCaseImage}
-                        alt="本案凭证缩略预览"
-                        className="h-[132px] w-full object-cover object-top"
-                      />
-                      <div className="flex items-center justify-between border-t border-line-strong bg-card px-2.5 py-1.5 font-mono text-[10.5px]">
-                        <span className="font-semibold text-forest">✓ 凭证已入卷</span>
-                        <span className="font-semibold text-persimmon-deep underline underline-offset-2">
-                          放大原图
-                        </span>
-                      </div>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="ds-btn-paper flex w-full flex-col items-center justify-center gap-1.5 border-dashed px-3 py-4 text-center"
-                    >
-                      <ImagePlus className="h-4 w-4 text-persimmon" aria-hidden="true" />
-                      <span className="text-[11.5px] font-semibold text-ink">补充合同或聊天截图</span>
-                      <span className="font-mono text-[10px] text-ink-soft">本地先涂黑 · 原图不上传</span>
-                    </button>
-                  )}
-
-                  <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-center">
-                    <div className="border border-line-strong bg-paper px-2 py-1.5">
-                      <div className="font-mono text-[10px] text-ink-soft">本案命中法条</div>
-                      <div className="mt-0.5 font-serif text-[16px] font-black tabular-nums text-ink">
-                        {activeStatuteHitCount > 0 ? `${activeStatuteHitCount} 条` : '实时检索'}
-                      </div>
-                    </div>
-                    <div className="border border-line-strong bg-paper px-2 py-1.5">
-                      <div className="font-mono text-[10px] text-ink-soft">参考判例/罚单</div>
-                      <div className="mt-0.5 font-serif text-[16px] font-black tabular-nums text-persimmon-deep">
-                        {activePrecedentHitCount > 0 ? `${activePrecedentHitCount} 起` : `${LAW_CORPUS_META.totalPrecedents} 起底库`}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* 左栏卡 2：4 大高频维权场景一键秒切 */}
-              <div className="border border-ink/85 bg-card shadow-[3px_3px_0_rgba(28,25,23,0.08)]">
-                <div className="flex items-center justify-between border-b border-dashed border-line-strong bg-paper/80 px-3.5 py-2">
-                  <span className="font-serif text-[12.5px] font-bold text-ink">
-                    快捷切换 · 4 大实测场景
-                  </span>
-                  <span className="font-mono text-[10px] text-ink-soft">秒切体验</span>
-                </div>
-                <div className="divide-y divide-dotted divide-line-strong p-1.5 text-xs">
-                  {(
-                    [
-                      {
-                        key: 'counter' as const,
-                        stamp: '杀',
-                        title: '退租押金反杀',
-                        sub: '杭州 · 强扣 ¥2,200 提灯定损',
-                      },
-                      {
-                        key: 'contract' as const,
-                        stamp: '排',
-                        title: '签前合同排雷',
-                        sub: '杭州 · 实拍合同 4 处红框标坑',
-                      },
-                      {
-                        key: 'utility' as const,
-                        stamp: '查',
-                        title: '黑水电加价核查',
-                        sub: '深圳 · 1.5元电费 + 实罚通报',
-                      },
-                      {
-                        key: 'evict' as const,
-                        stamp: '破',
-                        title: '买卖不破租赁',
-                        sub: '511 条法典 + 最高法案例库',
-                      },
-                    ] as const
-                  ).map((item) => {
-                    const isActive = activeScenarioKey === item.key;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        disabled={isStreaming}
-                        onClick={() => launchQuickScenario(item.key, true)}
-                        className={`ds-pressable flex w-full items-center gap-2.5 px-2.5 py-2 text-left transition-colors disabled:opacity-50 ${
-                          isActive
-                            ? 'bg-persimmon-wash/90 text-ink'
-                            : 'hover:bg-paper/80 text-ink-soft hover:text-ink'
-                        }`}
-                      >
-                        <span
-                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center border font-serif text-[11px] font-bold ${
-                            isActive
-                              ? 'border-ink bg-ink text-card'
-                              : 'border-seal/55 bg-card text-seal'
-                          }`}
-                        >
-                          {item.stamp}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center justify-between gap-1">
-                            <span className="truncate font-semibold text-ink">{item.title}</span>
-                            {isActive && (
-                              <span className="shrink-0 font-mono text-[9.5px] font-bold text-persimmon-deep">
-                                当前
-                              </span>
-                            )}
-                          </span>
-                          <span className="block truncate font-mono text-[10px] text-ink-soft">
-                            {item.sub}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 左栏卡 3：高频工具快捷入口 */}
-              <div className="border border-line-strong bg-card p-3 text-xs">
-                <div className="font-mono text-[10.5px] font-semibold text-ink-soft">
-                  本机隐私工具箱
-                </div>
-                <div className="mt-2 space-y-1.5">
-                  <button
-                    type="button"
-                    onClick={() => openSampleRedactor('contract')}
-                    className="ds-btn-paper flex min-h-[34px] w-full items-center justify-between px-2.5 text-[11.5px] font-semibold text-ink"
-                  >
-                    <span>4 套实拍样本试涂黑</span>
-                    <ChevronRight className="h-3.5 w-3.5 text-ink-faint" aria-hidden="true" />
-                  </button>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={resetToHome}
-                      className="ds-btn-paper inline-flex min-h-[32px] items-center justify-center gap-1 px-2 text-[11px] font-semibold text-ink"
-                    >
-                      <RotateCcw className="h-3 w-3 text-persimmon" aria-hidden="true" />
-                      新起一案
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigatePageMode('cases')}
-                      className="ds-btn-paper inline-flex min-h-[32px] items-center justify-center gap-1 px-2 text-[11px] font-semibold text-ink"
-                    >
-                      <FolderOpen className="h-3 w-3 text-persimmon" aria-hidden="true" />
-                      案件夹 {savedCaseCount > 0 ? savedCaseCount : ''}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </aside>
-
+          <div className="mx-auto max-w-[1320px] px-3.5 pb-24 pt-2.5 sm:px-6 sm:pb-24 sm:py-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_328px] lg:items-start lg:gap-7">
             <div className="min-w-0 space-y-2.5 sm:space-y-3">
               {messages.map((msg, idx) => {
                 const isLast = idx === messages.length - 1;
