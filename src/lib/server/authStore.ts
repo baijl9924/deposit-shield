@@ -213,7 +213,13 @@ export async function verifySessionToken(
 }
 
 export async function getSessionUserFromRequest(req: NextRequest): Promise<PublicUser | null> {
-  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  let token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) {
+    const authHeader = req.headers.get('authorization') || '';
+    if (authHeader.startsWith('Bearer ')) {
+      token = authHeader.slice(7).trim();
+    }
+  }
   const session = await verifySessionToken(token);
   if (!session) return null;
   return getUserById(session.uid);

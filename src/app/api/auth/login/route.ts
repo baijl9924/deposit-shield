@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   );
   const token = await createSessionToken(auth.user);
 
-  const res = NextResponse.json({ ok: true, user: auth.user, state }, { status: 200 });
+  const res = NextResponse.json({ ok: true, user: auth.user, state, token }, { status: 200 });
   attachSessionCookie(res, token, req);
   return res;
 }
